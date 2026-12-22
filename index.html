@@ -16,11 +16,12 @@ header a{color:#fff;font-size:20px;font-weight:700}header input{flex:1;min-width
 input[type=number],select,button{font:inherit;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 button{cursor:pointer;background:var(--acc);color:#fff;border:0}input[type=number]{width:46%}
 table{width:100%;border-collapse:collapse;margin:8px 0}td,th{padding:7px;border-bottom:1px solid var(--line);text-align:left}
-.prod{display:grid;grid-template-columns:280px 1fr;gap:16px}@media(max-width:720px){.prod{grid-template-columns:1fr}}
+.cmpbar{position:sticky;bottom:0;background:var(--head);color:#fff;padding:10px 20px;display:flex;gap:14px;justify-content:center;align-items:center;flex-wrap:wrap}.cmpbar a{color:#fff;text-decoration:underline}.scroll{overflow-x:auto}tr.diff td,tr.diff th{background:#fff3cd}.cmp{display:block;margin-top:6px}.prod{display:grid;grid-template-columns:280px 1fr;gap:16px}@media(max-width:720px){.prod{grid-template-columns:1fr}}
 </style></head><body>
 <header><a href="#/">Абисто каталог</a><input id="q" placeholder="Найти раздел или товар"></header>
 <div class="note">Макет: товары, цены и характеристики вымышленные, вместо фото заглушки.</div>
 <div class="wrap" id="app"></div>
+<div class="cmpbar" id="bar" hidden></div>
 <script>
 const TREE={
 'Электроника':{'Телефоны':'Смартфоны,Кнопочные телефоны,Чехлы,Зарядные устройства','ТВ и аудио':'Телевизоры,Проекторы,Наушники,Колонки','Фото и гаджеты':'Фотоаппараты,Экшен-камеры,Умные часы,Планшеты,Игровые приставки'},
@@ -39,18 +40,26 @@ const cats=Object.entries(TREE).flatMap(([s,g])=>Object.entries(g).flatMap(([gn,
 const P=cats.flatMap((x,i)=>B.flatMap((b,j)=>[0,1].map(k=>{const sp=SPEC[x.c]||{'Цвет':['черный','белый','серый']};return{id:i*6+j*2+k,c:x.c,b,n:`${x.c}: ${b}, модель ${j+1}0${k}`,spec:{'Производитель':b,...Object.fromEntries(Object.entries(sp).map(([n,v])=>[n,v[(j+k+i)%v.length]])),'Гарантия':(12+12*k)+' мес.'},offers:[{shop:'abi1',price:40+(i%20)*17+j*35+k*22}]}})));
 const min=p=>Math.min(...p.offers.map(o=>o.price)),app=document.getElementById('app'),Q=document.getElementById('q');
 let f={};
+let cmp=[];
+const box=p=>`<label class="mut cmp"><input type="checkbox" data-cmp="${p.id}"${cmp.includes(p.id)?' checked':''}> Сравнить</label>`;
+function bar(){const b=document.getElementById('bar');b.hidden=!cmp.length;b.innerHTML=cmp.length?`<span>В сравнении: ${cmp.length}</span><a href="#/compare">Сравнить</a><a href="#/" id="clr">Очистить</a>`:''}
+function toggle(id,on){if(on){if(cmp.length&&P[cmp[0]].c!==P[id].c)cmp=[];if(!cmp.includes(id))cmp.push(id)}else cmp=cmp.filter(x=>x!==id);bar()}
+function compare(){const l=cmp.map(i=>P[i]);if(!l.length){app.innerHTML='<div class="box">Отметьте товары галочкой «Сравнить».</div>';return}
+const keys=Object.keys(l[0].spec);app.innerHTML=`<p><a href="#/">Каталог</a> / ${link(l[0].c)}</p><h1>Сравнение</h1><div class="box scroll"><table><tr><th></th>${l.map(p=>`<td><a href="#/p/${p.id}"><b>${p.n}</b></a></td>`).join('')}</tr><tr><th>Цена</th>${l.map(p=>`<td><b>${min(p).toFixed(2)} р.</b></td>`).join('')}</tr>${keys.map(k=>`<tr class="${new Set(l.map(p=>p.spec[k])).size>1?'diff':''}"><th>${k}</th>${l.map(p=>`<td>${p.spec[k]}</td>`).join('')}</tr>`).join('')}</table><div class="mut">Жёлтым выделены различия.</div></div>`}
 const link=c=>`<a href="#/c/${encodeURIComponent(c)}">${c}</a>`;
-const row=p=>`<div class="item"><div class="ph">фото</div><div><a href="#/p/${p.id}"><b>${p.n}</b></a><div class="mut">${Object.entries(p.spec).slice(1).map(e=>e.join(': ')).join(' · ')}</div></div><div class="price"><b>${min(p).toFixed(2)} р.</b><div class="mut">предложений: ${p.offers.length}</div></div></div>`;
+const row=p=>`<div class="item"><div class="ph">фото</div><div><a href="#/p/${p.id}"><b>${p.n}</b></a><div class="mut">${Object.entries(p.spec).slice(1).map(e=>e.join(': ')).join(' · ')}</div></div><div class="price"><b>${min(p).toFixed(2)} р.</b><div class="mut">предложений: ${p.offers.length}</div>${box(p)}</div></div>`;
 function home(){app.innerHTML='<div class="grid">'+Object.entries(TREE).map(([s,g])=>`<div class="box"><h2>${s}</h2>${Object.entries(g).map(([n,l])=>`<h3>${n}</h3>${l.split(',').map(link).join('')}`).join('')}</div>`).join('')+'</div>'}
 function search(q){const c=cats.filter(x=>x.c.toLowerCase().includes(q)),p=P.filter(x=>x.n.toLowerCase().includes(q)).slice(0,20);app.innerHTML=(c.length?`<div class="box">${c.map(x=>link(x.c)).join('')}</div><br>`:'')+(p.map(row).join('')||'<div class="box">Ничего не найдено.</div>')}
 function category(c){const x=cats.find(y=>y.c===c);if(!x)return home();
-app.innerHTML=`<p><a href="#/">Каталог</a> / ${x.s} / ${x.g}</p><h1>${c}</h1><div class="cat"><aside class="box"><h3>Производитель</h3>${B.map(b=>`<label><input type="checkbox" class="br" value="${b}"> ${b}</label><br>`).join('')}<h3>Цена, р.</h3><input type="number" id="a" placeholder="от"> <input type="number" id="z" placeholder="до"><h3>Сортировка</h3><select id="s"><option value="1">Сначала дешевле</option><option value="-1">Сначала дороже</option></select></aside><section id="l"></section></div>`;f={c};filter()}
+app.innerHTML=`<p><a href="#/">Каталог</a> / ${x.s} / ${x.g}</p><h1>${c}</h1><div class="cat"><aside class="box"><h3>Производитель</h3>${B.map(b=>`<label><input type="checkbox" class="br" value="${b}"> ${b}</label><br>`).join('')}${Object.entries(SPEC[c]||{'Цвет':['черный','белый','серый']}).map(([n,v])=>`<h3>${n}</h3>${v.map(o=>`<label><input type="checkbox" class="sp" data-k="${n}" value="${o}"> ${o}</label><br>`).join('')}`).join('')}<h3>Цена, р.</h3><input type="number" id="a" placeholder="от"> <input type="number" id="z" placeholder="до"><h3>Сортировка</h3><select id="s"><option value="1">Сначала дешевле</option><option value="-1">Сначала дороже</option></select></aside><section id="l"></section></div>`;f={c};filter()}
 function filter(){const l=document.getElementById('l');if(!l)return;const br=[...document.querySelectorAll('.br:checked')].map(e=>e.value),a=+document.getElementById('a').value||0,z=+document.getElementById('z').value||1e9,d=+document.getElementById('s').value;
-l.innerHTML=P.filter(p=>p.c===f.c&&(!br.length||br.includes(p.b))&&min(p)>=a&&min(p)<=z).sort((x,y)=>(min(x)-min(y))*d).map(row).join('')||'<div class="box">Ничего не найдено. Измените фильтры.</div>'}
-function product(id){const p=P[id];if(!p)return home();app.innerHTML=`<p><a href="#/">Каталог</a> / ${link(p.c)}</p><h1>${p.n}</h1><div class="prod"><div class="ph">фото</div><div class="box"><h2>Предложения магазинов</h2><table><tr><th>Магазин</th><th>Цена</th></tr>${p.offers.map(o=>`<tr><td>${SHOPS[o.shop]}</td><td><b>${o.price.toFixed(2)} р.</b></td></tr>`).join('')}</table></div></div><div class="box" style="margin-top:16px"><h2>Характеристики</h2><table>${Object.entries(p.spec).map(([k,v])=>`<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table></div>`}
-function route(){const [,t,v]=location.hash.split('/');Q.value='';t==='c'?category(decodeURIComponent(v)):t==='p'?product(+v):home();scrollTo(0,0)}
+const sp={};document.querySelectorAll('.sp:checked').forEach(e=>(sp[e.dataset.k]??=[]).push(e.value));
+l.innerHTML=P.filter(p=>p.c===f.c&&(!br.length||br.includes(p.b))&&Object.entries(sp).every(([k,v])=>v.includes(p.spec[k]))&&min(p)>=a&&min(p)<=z).sort((x,y)=>(min(x)-min(y))*d).map(row).join('')||'<div class="box">Ничего не найдено. Измените фильтры.</div>'}
+function product(id){const p=P[id];if(!p)return home();app.innerHTML=`<p><a href="#/">Каталог</a> / ${link(p.c)}</p><h1>${p.n}</h1><div class="prod"><div class="ph">фото</div><div class="box"><h2>Предложения магазинов</h2>${box(p)}<table><tr><th>Магазин</th><th>Цена</th></tr>${p.offers.map(o=>`<tr><td>${SHOPS[o.shop]}</td><td><b>${o.price.toFixed(2)} р.</b></td></tr>`).join('')}</table></div></div><div class="box" style="margin-top:16px"><h2>Характеристики</h2><table>${Object.entries(p.spec).map(([k,v])=>`<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table></div>`}
+function route(){const [,t,v]=location.hash.split('/');Q.value='';t==='c'?category(decodeURIComponent(v)):t==='p'?product(+v):t==='compare'?compare():home();bar();scrollTo(0,0)}
 addEventListener('hashchange',route);
-app.addEventListener('input',filter);
+app.addEventListener('input',e=>{const id=e.target.dataset.cmp;if(id!==undefined){toggle(+id,e.target.checked);document.querySelectorAll('[data-cmp]').forEach(x=>x.checked=cmp.includes(+x.dataset.cmp))}else filter()});
+document.getElementById('bar').addEventListener('click',e=>{if(e.target.id==='clr'){e.preventDefault();cmp=[];bar();route()}});
 Q.addEventListener('input',()=>{const q=Q.value.trim().toLowerCase();q?search(q):(route())});
 route();
 </script></body></html>
