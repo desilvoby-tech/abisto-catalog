@@ -39,6 +39,8 @@ def main(src):
             brand = it.get("brand") or (name.split()[1] if len(name.split()) > 1 else "")
             photos = [ZEON + p for p in (it.get("photos") or [])[:5]]
             thumb = ZEON + it["thumb"] if it.get("thumb") else (photos[0] if photos else "")
+            if not photos and thumb:
+                photos = [thumb.replace("_395.", "_800.")]
             p = {"id": it["id"], "cat": slug, "name": name, "brand": brand, "price": it.get("price"),
                  "code": it.get("code", ""), "spec": it.get("spec", []), "photos": photos, "thumb": thumb}
             if it.get("warranty"):
