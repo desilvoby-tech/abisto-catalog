@@ -261,6 +261,8 @@ def publish(msg):
 def main():
     cats = discover()
     log("категорий найдено:", len(cats))
+    if not cats:
+        raise SystemExit("не найдено ни одной категории (zeon.by отдал страницу проверки)")
     if LIMIT_CATS:
         cats = cats[:LIMIT_CATS]
     index = []
