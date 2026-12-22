@@ -87,7 +87,19 @@ def num(t):
         return None
 
 
+def diagnose():
+    for u in (BASE + "/", BASE + "/kompyutery_i_seti/setevoe_oborudovanie/kommutatory/",
+              BASE + "/content/thumb/items/img_rd242887_001_800.jpg"):
+        try:
+            r = S.get(u, timeout=40)
+            log("DIAG", u, r.status_code, r.headers.get("content-type"), r.headers.get("server"), len(r.content),
+                re.sub(r"\s+", " ", r.text[:500]) if "text" in (r.headers.get("content-type") or "") else "")
+        except Exception as e:  # noqa
+            log("DIAG FAIL", u, repr(e))
+
+
 def discover():
+    diagnose()
     html = get(BASE + "/")
     if not html:
         raise SystemExit("zeon.by недоступен")
