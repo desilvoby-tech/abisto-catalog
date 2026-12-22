@@ -1,2 +1,5 @@
-20:49:19 категорий найдено: 0
-20:49:19 ГОТОВО. Товаров: 0
+20:52:16 DIAG https://www.zeon.by/ 200 text/html; charset=utf-8 None 1261 <!DOCTYPE html> <html lang="en"> <head> <meta charset="UTF-8"> <meta name="viewport" content="width=device-width, initial-scale=1.0"> <meta http-equiv="X-UA-Compatible" content="IE=edge"> <title>Verification</title> <style> body{margin:0;padding:0;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen,Ubuntu,Cantarell,sans-serif} .loader{width:48px;height:48px;border:4px solid #e0e0
+20:52:16 DIAG https://www.zeon.by/kompyutery_i_seti/setevoe_oborudovanie/kommutatory/ 200 text/html; charset=utf-8 None 1261 <!DOCTYPE html> <html lang="en"> <head> <meta charset="UTF-8"> <meta name="viewport" content="width=device-width, initial-scale=1.0"> <meta http-equiv="X-UA-Compatible" content="IE=edge"> <title>Verification</title> <style> body{margin:0;padding:0;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen,Ubuntu,Cantarell,sans-serif} .loader{width:48px;height:48px;border:4px solid #e0e0
+20:52:16 DIAG https://www.zeon.by/content/thumb/items/img_rd242887_001_800.jpg 200 image/jpeg HosterGuard 12924 
+20:52:16 категорий найдено: 0
+20:52:16 ГОТОВО. Товаров: 0
