@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Абисто каталог</title>
+<style>
+:root{--bg:#f3f1ec;--card:#fff;--ink:#1d2433;--mut:#6b7280;--acc:#b04a08;--head:#1d2a44;--line:#e4e0d8}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+a{color:var(--acc);text-decoration:none}header{background:var(--head);padding:14px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header a{color:#fff;font-size:20px;font-weight:700}header input{flex:1;min-width:200px;padding:9px 12px;border:0;border-radius:8px}
+.note{background:#fff3cd;padding:8px 20px;font-size:13px}.wrap{max-width:1200px;margin:auto;padding:16px 20px 60px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.box,.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.box h2{font-size:16px;margin:0 0 6px}.box h3{font-size:13px;color:var(--mut);margin:10px 0 2px}.box a{display:inline-block;margin:0 10px 3px 0}
+.cat{display:grid;grid-template-columns:230px 1fr;gap:16px}@media(max-width:720px){.cat{grid-template-columns:1fr}}
+.item{display:grid;grid-template-columns:100px 1fr auto;gap:14px;margin-bottom:10px;align-items:center}@media(max-width:560px){.item{grid-template-columns:70px 1fr}.price{grid-column:2}}
+.ph{aspect-ratio:1;background:#ece9e2;border-radius:8px;display:grid;place-items:center;color:var(--mut);font-size:12px}
+.price{text-align:right}.price b{font-size:20px}.mut{color:var(--mut);font-size:13px}
+input[type=number],select,button{font:inherit;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+button{cursor:pointer;background:var(--acc);color:#fff;border:0}input[type=number]{width:46%}
+table{width:100%;border-collapse:collapse;margin:8px 0}td,th{padding:7px;border-bottom:1px solid var(--line);text-align:left}
+.prod{display:grid;grid-template-columns:280px 1fr;gap:16px}@media(max-width:720px){.prod{grid-template-columns:1fr}}
+</style></head><body>
+<header><a href="#/">Абисто каталог</a><input id="q" placeholder="Найти раздел или товар"></header>
+<div class="note">Макет: товары, цены и характеристики вымышленные, вместо фото заглушки.</div>
+<div class="wrap" id="app"></div>
+<script>
+const TREE={
+'Электроника':{'Телефоны':'Смартфоны,Кнопочные телефоны,Чехлы,Зарядные устройства','ТВ и аудио':'Телевизоры,Проекторы,Наушники,Колонки','Фото и гаджеты':'Фотоаппараты,Экшен-камеры,Умные часы,Планшеты,Игровые приставки'},
+'Компьютеры и сети':{'Комплектующие':'Видеокарты,Процессоры,Материнские платы,Оперативная память,SSD,Жесткие диски,Корпуса,Блоки питания,Системы охлаждения,Компьютеры,Моноблоки,Звуковые карты,Оптические накопители','Ноутбуки':'Ноутбуки,Подставки для ноутбуков','Периферия':'Мониторы,Клавиатуры,Мыши,Web-камеры,USB Flash,Внешние жесткие диски,ИБП','Сеть':'Маршрутизаторы,Коммутаторы,Точки доступа,Сетевые адаптеры','Печать':'Принтеры и МФУ,Сканеры,Картриджи,3D-принтеры'},
+'Бытовая техника':{'Крупная':'Холодильники,Стиральные машины,Кухонные плиты,Морозильники','Встраиваемая':'Варочные панели,Духовые шкафы,Вытяжки,Посудомоечные машины','Для дома':'Пылесосы,Утюги,Кондиционеры,Обогреватели','Кухня':'Микроволновые печи,Чайники,Кофемашины,Блендеры,Мультиварки'},
+'На каждый день':{'Для дома и офиса':'Бытовая химия,Канцтовары,Калькуляторы,Батарейки','Уход':'Средства гигиены,Корма для кошек,Корма для собак'},
+'Стройка и ремонт':{'Инструмент':'Перфораторы,Шуруповерты,Болгарки,Сварочные инверторы,Генераторы,Компрессоры'},
+'Дом и сад':{'Дом':'Мебель,Посуда,Сантехника,Умный дом','Участок':'Газонокосилки,Триммеры,Мойки высокого давления,Мангалы'},
+'Авто и мото':{'Авто':'Видеорегистраторы,Автомагнитолы,Шины,Аккумуляторы,Моторные масла'},
+'Красота и спорт':{'Спорт и отдых':'Велосипеды,Самокаты,Тренажеры,Палатки','Уход':'Фены,Электробритвы,Зубные щетки'},
+'Детям и мамам':{'Детские товары':'Коляски,Автокресла,Игрушки,Конструкторы'}};
+const SHOPS={abi1:'abi1'};
+const SPEC={'Видеокарты':{'Объем памяти':['4 ГБ','8 ГБ','12 ГБ'],'Тип памяти':['GDDR6','GDDR6X']},'Процессоры':{'Число ядер':['4','6','8'],'Сокет':['Тип 1','Тип 2']},'Оперативная память':{'Объем':['8 ГБ','16 ГБ','32 ГБ'],'Тип':['DDR4','DDR5']},'SSD':{'Объем':['240 ГБ','500 ГБ','1 ТБ'],'Интерфейс':['SATA','NVMe']}};
+const B=['Бренд А','Бренд Б','Бренд В'];
+const cats=Object.entries(TREE).flatMap(([s,g])=>Object.entries(g).flatMap(([gn,l])=>l.split(',').map(c=>({s,g:gn,c}))));
+const P=cats.flatMap((x,i)=>B.flatMap((b,j)=>[0,1].map(k=>{const sp=SPEC[x.c]||{'Цвет':['черный','белый','серый']};return{id:i*6+j*2+k,c:x.c,b,n:`${x.c}: ${b}, модель ${j+1}0${k}`,spec:{'Производитель':b,...Object.fromEntries(Object.entries(sp).map(([n,v])=>[n,v[(j+k+i)%v.length]])),'Гарантия':(12+12*k)+' мес.'},offers:[{shop:'abi1',price:40+(i%20)*17+j*35+k*22}]}})));
+const min=p=>Math.min(...p.offers.map(o=>o.price)),app=document.getElementById('app'),Q=document.getElementById('q');
+let f={};
+const link=c=>`<a href="#/c/${encodeURIComponent(c)}">${c}</a>`;
+const row=p=>`<div class="item"><div class="ph">фото</div><div><a href="#/p/${p.id}"><b>${p.n}</b></a><div class="mut">${Object.entries(p.spec).slice(1).map(e=>e.join(': ')).join(' · ')}</div></div><div class="price"><b>${min(p).toFixed(2)} р.</b><div class="mut">предложений: ${p.offers.length}</div></div></div>`;
+function home(){app.innerHTML='<div class="grid">'+Object.entries(TREE).map(([s,g])=>`<div class="box"><h2>${s}</h2>${Object.entries(g).map(([n,l])=>`<h3>${n}</h3>${l.split(',').map(link).join('')}`).join('')}</div>`).join('')+'</div>'}
+function search(q){const c=cats.filter(x=>x.c.toLowerCase().includes(q)),p=P.filter(x=>x.n.toLowerCase().includes(q)).slice(0,20);app.innerHTML=(c.length?`<div class="box">${c.map(x=>link(x.c)).join('')}</div><br>`:'')+(p.map(row).join('')||'<div class="box">Ничего не найдено.</div>')}
+function category(c){const x=cats.find(y=>y.c===c);if(!x)return home();
+app.innerHTML=`<p><a href="#/">Каталог</a> / ${x.s} / ${x.g}</p><h1>${c}</h1><div class="cat"><aside class="box"><h3>Производитель</h3>${B.map(b=>`<label><input type="checkbox" class="br" value="${b}"> ${b}</label><br>`).join('')}<h3>Цена, р.</h3><input type="number" id="a" placeholder="от"> <input type="number" id="z" placeholder="до"><h3>Сортировка</h3><select id="s"><option value="1">Сначала дешевле</option><option value="-1">Сначала дороже</option></select></aside><section id="l"></section></div>`;f={c};filter()}
+function filter(){const l=document.getElementById('l');if(!l)return;const br=[...document.querySelectorAll('.br:checked')].map(e=>e.value),a=+document.getElementById('a').value||0,z=+document.getElementById('z').value||1e9,d=+document.getElementById('s').value;
+l.innerHTML=P.filter(p=>p.c===f.c&&(!br.length||br.includes(p.b))&&min(p)>=a&&min(p)<=z).sort((x,y)=>(min(x)-min(y))*d).map(row).join('')||'<div class="box">Ничего не найдено. Измените фильтры.</div>'}
+function product(id){const p=P[id];if(!p)return home();app.innerHTML=`<p><a href="#/">Каталог</a> / ${link(p.c)}</p><h1>${p.n}</h1><div class="prod"><div class="ph">фото</div><div class="box"><h2>Предложения магазинов</h2><table><tr><th>Магазин</th><th>Цена</th></tr>${p.offers.map(o=>`<tr><td>${SHOPS[o.shop]}</td><td><b>${o.price.toFixed(2)} р.</b></td></tr>`).join('')}</table></div></div><div class="box" style="margin-top:16px"><h2>Характеристики</h2><table>${Object.entries(p.spec).map(([k,v])=>`<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table></div>`}
+function route(){const [,t,v]=location.hash.split('/');Q.value='';t==='c'?category(decodeURIComponent(v)):t==='p'?product(+v):home();scrollTo(0,0)}
+addEventListener('hashchange',route);
+app.addEventListener('input',filter);
+Q.addEventListener('input',()=>{const q=Q.value.trim().toLowerCase();q?search(q):(route())});
+route();
+</script></body></html>
