@@ -1,7 +1,6 @@
 name: zeon-data
 on:
   workflow_dispatch:
-  workflow_dispatch:
 concurrency:
   group: zeon-data
   cancel-in-progress: false
