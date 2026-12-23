@@ -30,7 +30,7 @@ def main(src):
     os.makedirs(cdir, exist_ok=True)
     for f in os.listdir(cdir):
         os.remove(os.path.join(cdir, f))
-    for slug, c in sorted(raw.items(), key=lambda kv: (kv[1].get("gk", 9), kv[1]["name"])):
+    for slug, c in sorted(((k, v) for k, v in raw.items() if isinstance(v, dict)), key=lambda kv: (kv[1].get("gk", 9), kv[1]["name"])):
         out = []
         for it in c["items"]:
             name = it.get("name") or ""
