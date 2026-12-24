@@ -2,7 +2,8 @@
 """Собирает данные каталога из выгрузки zeon_raw.json (её делает браузер, т.к. zeon.by
 показывает ботам страницу проверки).
 
-  python3 scraper/build.py путь/к/zeon_raw.json
+  python3 scraper/build.py data/raw   (все *.json из папки, позднее перекрывает раннее)
+  python3 scraper/build.py файл.json [файл2.json ...]
 
 Результат: data/index.json, data/search.json, data/c/<категория>.json, sitemap.xml, robots.txt.
 Цены: обычные, без клубной карты. Фото ведут на zeon.by (с их водяным знаком).
@@ -22,10 +23,25 @@ def dump(path, obj):
         json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
 
 
-def main(src):
-    raw = json.load(open(src, encoding="utf8"))
+def load(srcs):
+    files = []
+    for s in srcs:
+        if os.path.isdir(s):
+            files += sorted(os.path.join(s, f) for f in os.listdir(s) if f.endswith(".json"))
+        else:
+            files.append(s)
+    raw = {}
+    for f in files:
+        for k, v in json.load(open(f, encoding="utf8")).items():
+            if isinstance(v, dict) and v.get("items"):
+                raw[k] = v
+    return raw
+
+
+def main(srcs):
+    raw = load(srcs)
     today = date.today().isoformat()
-    cats, search, urls = [], [], [SITE + "/"]
+    cats, search, urls, purls = [], [], [SITE + "/"], []
     cdir = os.path.join(DATA, "c")
     os.makedirs(cdir, exist_ok=True)
     for f in os.listdir(cdir):
@@ -55,13 +71,14 @@ def main(src):
                      "pmin": min(prices) if prices else None})
         urls.append(f"{SITE}/c/{slug}")
         for p in out:
-            search.append([p["id"], slug, p["name"], p["price"], p["thumb"]])
-            urls.append(f"{SITE}/p/{slug}/{p['id']}")
+            t = p["thumb"][len(ZEON):] if p["thumb"].startswith(ZEON) else p["thumb"]
+            search.append([p["id"], slug, p["name"], p["price"], t])
+            purls.append(f"{SITE}/p/{slug}/{p['id']}")
     dump(os.path.join(DATA, "index.json"), {"updated": today, "cats": cats})
     dump(os.path.join(DATA, "search.json"), search)
     with open(os.path.join(ROOT, "sitemap.xml"), "w", encoding="utf8") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
-        for u in urls[:50000]:
+        for u in (urls + purls)[:50000]:
             f.write(f"<url><loc>{u}</loc><lastmod>{today}</lastmod></url>\n")
         f.write("</urlset>\n")
     with open(os.path.join(ROOT, "robots.txt"), "w", encoding="utf8") as f:
@@ -70,4 +87,4 @@ def main(src):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1:])

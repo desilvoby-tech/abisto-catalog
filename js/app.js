@@ -9,7 +9,7 @@ const cache = {};
 const J = async u => cache[u] || (cache[u] = fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); }));
 const getIndex = () => J('/data/index.json');
 const getCat = s => J('/data/c/' + encodeURIComponent(s) + '.json');
-const getSearch = () => J('/data/search.json');
+const getSearch = () => J('/data/search.json').then(r => { if (!r.fixed) { r.forEach(x => { if (x[4] && x[4][0] === '/') x[4] = 'https://www.zeon.by' + x[4]; }); r.fixed = 1; } return r; });
 const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
 let fav = ls('fav', []), cmp = ls('cmp', []);
@@ -108,10 +108,10 @@ async function home() {
   const total = cats.reduce((s, c) => s + c.count, 0);
   const has = s => cats.find(c => c.slug === s);
   const lap = has('noutbuki'), net = has('besprovodnye_marshrutizatory');
-  meta('Абисто каталог — компьютеры и сети', `Каталог: ${total} товаров с ценами и характеристиками. Ноутбуки, комплектующие, периферия, сетевое оборудование.`);
+  meta('Абисто каталог — цены и характеристики', `Каталог: ${total} товаров с ценами и характеристиками. Электроника, компьютеры, бытовая техника и товары для дома.`);
   const groups = {}; cats.forEach(c => (groups[c.group] ||= []).push(c));
   const slides = [
-    { c: 's1', t: 'Электроника, компьютеры и сети', s: `${total} ${plural(total, ['товар', 'товара', 'товаров'])} с ценами и характеристиками в одном месте`, h: '#catalog', l: 'Открыть каталог' },
+    { c: 's1', t: 'Каталог техники и товаров для дома', s: `${total} ${plural(total, ['товар', 'товара', 'товаров'])} с ценами и характеристиками в одном месте`, h: '#catalog', l: 'Открыть каталог' },
     lap && { c: 's2', t: 'Ноутбуки', s: `Выбирайте по процессору, памяти и экрану${lap.pmin ? ', цены от ' + money(lap.pmin) : ''}`, h: '/c/noutbuki', l: 'Смотреть ноутбуки' },
     net && { c: 's3', t: 'Сетевое оборудование', s: 'Роутеры, коммутаторы, точки доступа и адаптеры', h: '/c/besprovodnye_marshrutizatory', l: 'К сетевому оборудованию' },
     { c: 's4', t: 'Как выбрать', s: 'Короткие советы по выбору ноутбука, роутера и монитора', h: '/articles/kak-vybrat-noutbuk', l: 'Читать советы' }
@@ -125,12 +125,13 @@ async function home() {
 <h2>Советы по выбору</h2><div class="tiles">${Object.entries(ARTICLES).map(([s, a]) => `<a class="tile" href="/articles/${s}"><b>${esc(a.t)}</b><span class="mut">${esc(a.d)}</span></a>`).join('')}</div>
 <p class="mut">Цены указаны на ${esc(updated || '')}, уточняйте при заказе.</p>`;
   autoplay('hero', 'dots');
-  const all = await getSearch();
-  const rails = [['noutbuki', 'Ноутбуки'], ['monitory', 'Мониторы'], ['besprovodnye_marshrutizatory', 'Маршрутизаторы'], ['videokarty', 'Видеокарты']].filter(([s]) => has(s));
-  $('#rails').innerHTML = rails.map(([s, n], i) => {
-    const l = all.filter(r => r[1] === s && r[3] != null && r[4]);
+  const rails = [['smartfony', 'Смартфоны'], ['noutbuki', 'Ноутбуки'], ['televizory', 'Телевизоры'], ['holodilniki', 'Холодильники'], ['monitory', 'Мониторы'], ['besprovodnye_marshrutizatory', 'Маршрутизаторы']].filter(([s]) => has(s)).slice(0, 4);
+  const lists = await Promise.all(rails.map(([s]) => getCat(s).catch(() => [])));
+  const rv = ls('rv', []);
+  $('#rails').innerHTML = (rv.length ? `<h2>Недавно просмотренные</h2>${carousel(rv, 'rv')}` : '') + rails.map(([s, n], i) => {
+    const l = lists[i].filter(r => r.price != null && r.thumb);
     const pick = l.length > 12 ? Array.from({ length: 12 }, (_, k) => l[Math.floor(k * l.length / 12)]) : l;
-    return pick.length ? `<h2>${n} <a class="mut" href="/c/${s}" style="font-size:14px">все ${has(s).count} →</a></h2>${carousel(pick.map(r => ({ id: r[0], cat: r[1], name: r[2], price: r[3], thumb: r[4] })), 'r' + i)}` : '';
+    return pick.length ? `<h2>${n} <a class="mut" href="/c/${s}" style="font-size:14px">все ${has(s).count} →</a></h2>${carousel(pick.map(r => ({ id: r.id, cat: r.cat, name: r.name, price: r.price, thumb: r.thumb })), 'r' + i)}` : '';
   }).join('');
 }
 
@@ -205,6 +206,7 @@ async function product(cat, id) {
   const [{ cats }, items] = await Promise.all([getIndex(), getCat(cat).catch(() => null)]);
   const c = cats.find(x => x.slug === cat), p = items && items.find(x => String(x.id) === String(id));
   if (!p) return notfound();
+  lsSet('rv', [{ id: p.id, cat, name: p.name, price: p.price, thumb: p.thumb }, ...ls('rv', []).filter(x => !(x.cat === cat && x.id === p.id))].slice(0, 12));
   const k = key(cat, p.id), ph = p.photos && p.photos.length ? p.photos : [img(p)];
   meta(p.name, `${p.name}: цена ${p.price == null ? 'уточняется' : money(p.price)}, характеристики и фото.${keySpecs(p).length ? ' ' + keySpecs(p).map(([a, b]) => a + ': ' + b).join(', ') + '.' : ''}`);
   ld({ '@context': 'https://schema.org', '@type': 'Product', name: p.name, image: ph.map(x => location.origin + x), sku: p.code, brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined, offers: p.price == null ? undefined : { '@type': 'Offer', priceCurrency: 'BYN', price: p.price, availability: 'https://schema.org/InStock' } });
