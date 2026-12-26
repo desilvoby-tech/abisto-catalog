@@ -71,3 +71,18 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px 8px;border-bottom:1p
 .cmpbar{position:fixed;left:0;right:0;bottom:0;background:var(--head);color:#fff;padding:10px 20px;display:flex;gap:14px;justify-content:center;align-items:center;z-index:40}.cmpbar a{color:#fff;text-decoration:underline}.cmpbar[hidden]{display:none}
 footer{background:var(--head);color:#cbd3e6;padding:24px 20px 60px;font-size:14px}footer .fi{max-width:1240px;margin:auto;display:flex;gap:30px;flex-wrap:wrap;justify-content:space-between}footer a{color:#ffb27a}
 .art p,.art li{max-width:760px}.skel{background:linear-gradient(90deg,var(--soft),var(--line),var(--soft));background-size:200% 100%;animation:sk 1.2s infinite;border-radius:var(--r);height:140px;margin-bottom:10px}@keyframes sk{to{background-position:-200% 0}}
+
+/* фото категорий */
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.ct{display:flex;flex-direction:column;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px;color:var(--ink);box-shadow:var(--sh);text-align:center}
+.ct:hover{border-color:var(--acc);text-decoration:none}.ct b{font-size:14px;line-height:1.25}.ct .mut{font-size:12px}
+.ci{display:flex;align-items:center;justify-content:center;height:120px;background:#fff;border-radius:8px;overflow:hidden}.ci img{max-width:100%;max-height:100%;object-fit:contain}
+.gh{display:block;color:var(--ink);margin-bottom:6px}.gh:hover{text-decoration:none}.gi{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:#fff;border-radius:8px;padding:4px;margin-bottom:8px}.gi img{width:100%;height:46px;object-fit:contain}
+.crumbs a:hover{color:var(--acc)}
+.mi h3 a{color:inherit}
+/* фильтры */
+.flt .fl.cut label.x{display:none}.flt .fl label[hidden]{display:none}
+.flt .fs{width:100%;margin:6px 0;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.flt .more{background:none;border:0;color:var(--acc);cursor:pointer;padding:4px 0;font-size:13px}
+.chips.sel{margin-bottom:10px}.chips.sel:empty{display:none}.chip.clr{border-style:dashed;color:var(--mut);cursor:pointer}button.chip{cursor:pointer;font:inherit;font-size:13px}
+@media(max-width:860px){.flt .fbtn{position:sticky;top:0;z-index:2;width:100%}}

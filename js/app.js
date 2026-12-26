@@ -47,8 +47,20 @@ function toggleCmp(k, on) {
 }
 
 /* ---------- характеристики ---------- */
-const flat = p => p._f || (p._f = Object.fromEntries((p.spec || []).flatMap(g => g[1])));
-const keySpecs = p => (p.spec || []).flatMap(g => g[1]).filter(([k, v]) => v && v.length <= 32 && !/гаранти|страна|артикул/i.test(k)).slice(0, 5);
+const flat = p => p._f || (p._f = derive(Object.fromEntries((p.spec || []).flatMap(g => g[1]))));
+/* производные характеристики: у zeon.by одни и те же свойства названы по-разному */
+function derive(o) {
+  const ram = o['Объем оперативной памяти'] || o['Объём оперативной памяти'] || o['Объём памяти'] || o['Объем памяти'];
+  if (ram && /^\d+(\.\d+)?( ?ГБ)?$/.test(ram.trim())) o['Оперативная память'] = parseFloat(ram) + ' ГБ';
+  if (o['Емкость накопителя'] && !o['Ёмкость накопителя']) o['Ёмкость накопителя'] = o['Емкость накопителя'];
+  delete o['Емкость накопителя'];
+  const cpu = o['Процессор'];
+  if (cpu) { const m = cpu.match(/^(Intel Core Ultra \d|Intel Core i\d|AMD Ryzen \d|Apple M\d|Qualcomm Snapdragon X|Intel Celeron|Intel Pentium|AMD Athlon|Intel N\d+|Intel Processor)/i); o['Серия процессора'] = m ? m[1] : cpu.split(' ').slice(0, 2).join(' '); }
+  const gpu = o['Модель видеокарты']; if (gpu && /встро/i.test(gpu)) o['Видеокарта'] = 'встроенная'; else if (gpu) o['Видеокарта'] = 'дискретная';
+  return o;
+}
+const keySpecs = p => { const f = flat(p), top = ['Серия процессора', 'Оперативная память', 'Ёмкость накопителя', 'Диагональ экрана', 'Разрешение экрана', 'Видеокарта'].filter(k => f[k]).map(k => [k, f[k]]);
+  return top.length >= 3 ? top.slice(0, 5) : (p.spec || []).flatMap(g => g[1]).filter(([k, v]) => v && v.length <= 32 && !/гаранти|страна|артикул/i.test(k)).slice(0, 5); };
 const img = p => (p.thumb || (p.photos && p.photos[0]) || PH);
 
 /* ---------- мета, SEO ---------- */
@@ -82,11 +94,12 @@ function pagination(page, pages, mk) {
 }
 
 /* ---------- шапка: каталог, поиск ---------- */
+const ctile = c => `<a class="ct" href="/c/${c.slug}"><span class="ci"><img src="${esc(c.img || PH)}" alt="" loading="lazy" onerror="this.src='${PH}'"></span><b>${esc(c.name)}</b><span class="mut">${c.count} ${plural(c.count, ['товар', 'товара', 'товаров'])}</span></a>`;
 async function buildMega() {
   const { cats } = await getIndex();
   const groups = {};
   cats.forEach(c => (groups[c.group] ||= []).push(c));
-  $('#mega').innerHTML = `<div class="mi">${Object.entries(groups).map(([g, l]) => `<div><h3>${esc(g)}</h3><ul>${l.map(c => `<li><a href="/c/${c.slug}">${esc(c.name)}</a> <span>${c.count}</span></li>`).join('')}</ul></div>`).join('')}</div>`;
+  $('#mega').innerHTML = `<div class="mi">${Object.entries(groups).map(([g, l]) => `<div><h3><a href="/g/${l[0].g}">${esc(g)}</a></h3><ul>${l.map(c => `<li><a href="/c/${c.slug}">${esc(c.name)}</a> <span>${c.count}</span></li>`).join('')}</ul></div>`).join('')}</div>`;
   $('#foot-cats').innerHTML = cats.slice(0, 8).map(c => `<a href="/c/${c.slug}">${esc(c.name)}</a>`).join('<br>');
 }
 let sT;
@@ -119,9 +132,9 @@ async function home() {
   const popular = [...cats].sort((a, b) => b.count - a.count).slice(0, 10);
   app.innerHTML = `<div class="sl"><button class="arr l" data-sc="hero:-1" aria-label="Назад">‹</button><div class="track" id="hero">${slides.map(s => `<div class="slide ${s.c}"><b>${esc(s.t)}</b><span>${esc(s.s)}</span><a class="btn" href="${s.h}">${esc(s.l)}</a></div>`).join('')}</div><button class="arr r" data-sc="hero:1" aria-label="Вперёд">›</button></div>
 <div class="dots" id="dots">${slides.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>
-<h2>Популярные разделы</h2><div class="chips">${popular.map(c => `<a class="chip" href="/c/${c.slug}">${esc(c.name)} <span class="mut">${c.count}</span></a>`).join('')}</div>
+<h2>Популярные разделы</h2><div class="cgrid">${popular.map(ctile).join('')}</div>
 <div id="rails"><div class="skel"></div></div>
-<h2 id="catalog">Каталог</h2><div class="tiles">${Object.entries(groups).map(([g, l]) => `<div class="tile"><b>${esc(g)}</b>${l.slice(0, 6).map(c => `<a href="/c/${c.slug}" style="display:block;font-size:14px">${esc(c.name)}</a>`).join('')}</div>`).join('')}</div>
+<h2 id="catalog">Каталог</h2><div class="tiles">${Object.entries(groups).map(([g, l]) => `<div class="tile"><a class="gh" href="/g/${l[0].g}"><span class="gi">${l.filter(c => c.img).slice(0, 4).map(c => `<img src="${esc(c.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`).join('')}</span><b>${esc(g)}</b></a>${l.slice(0, 6).map(c => `<a href="/c/${c.slug}" style="display:block;font-size:14px">${esc(c.name)}</a>`).join('')}<a href="/g/${l[0].g}" class="mut" style="display:block;font-size:13px;margin-top:4px">Все ${l.length} →</a></div>`).join('')}</div>
 <h2>Советы по выбору</h2><div class="tiles">${Object.entries(ARTICLES).map(([s, a]) => `<a class="tile" href="/articles/${s}"><b>${esc(a.t)}</b><span class="mut">${esc(a.d)}</span></a>`).join('')}</div>
 <p class="mut">Цены указаны на ${esc(updated || '')}, уточняйте при заказе.</p>`;
   autoplay('hero', 'dots');
@@ -143,13 +156,33 @@ function autoplay(id, dotsId) {
   const iv = setInterval(() => { if (!document.body.contains(t)) return clearInterval(iv); if (hold || document.hidden) return; const n = Math.round(t.scrollLeft / t.clientWidth) + 1; t.scrollTo({ left: n >= t.children.length ? 0 : n * t.clientWidth }); }, 6000);
 }
 
+const KEYPRI = /^(серия процессора|оперативная память|видеокарта|диагональ экрана|разрешение экрана|тип)$|процессор|оперативн|память|накопител|ssd|hdd|диагональ|разрешение|матриц|видеокарт|графическ|тип|назначение|цвет|мощность|объ[её]м|емкость|ёмкость|частота|интерфейс|материал|размер|страна/i;
+function fgroup(title, name, entries, selected, open, pre) {
+  const LIM = 8, cut = entries.length > LIM + 2;
+  return `<details${open ? ' open' : ''}><summary>${esc(title)}</summary>${entries.length > 12 ? '<input class="fs" type="search" data-fs placeholder="Найти в списке" aria-label="Поиск">' : ''}<div class="fl${cut ? ' cut' : ''}">${entries.map(([v, n], i) => {
+    const val = pre + v, on = selected.includes(val);
+    return `<label${i >= LIM && !on ? ' class="x"' : ''}><input type="checkbox" name="${name}" value="${esc(val)}"${on ? ' checked' : ''}> ${esc(v)} <span class="mut">${n}</span></label>`;
+  }).join('')}</div>${cut ? `<button type="button" class="more" data-more>Показать все ${entries.length}</button>` : ''}</details>`;
+}
+const PRIO = ['Серия процессора', 'Оперативная память', 'Ёмкость накопителя', 'Диагональ экрана', 'Разрешение экрана', 'Видеокарта', 'Тип'];
+const prio = k => { const i = PRIO.indexOf(k); return i < 0 ? 99 : i; };
 function facets(items) {
-  const brands = {}; items.forEach(p => { if (p.brand) brands[p.brand] = (brands[p.brand] || 0) + 1; });
+  const brands = {}; items.forEach(p => { if (p.brand && p.brand !== 'Другие') brands[p.brand] = (brands[p.brand] || 0) + 1; });
+  const withSpec = items.filter(p => p.spec && p.spec.length).length;
   const map = {};
-  items.forEach(p => Object.entries(flat(p)).forEach(([k, v]) => { if (v && v.length <= 40) ((map[k] ||= {})[v] = (map[k][v] || 0) + 1); }));
+  items.forEach(p => Object.entries(flat(p)).forEach(([k, v]) => { if (v && v.length <= 40 && !/^(нет|да)$/i.test(v) || (v && /^(нет|да)$/i.test(v) && /wi-?fi|bluetooth|nfc|lan|hdmi|подсветк/i.test(k))) ((map[k] ||= {})[v] = (map[k][v] || 0) + 1); }));
   const specs = Object.entries(map).map(([k, vals]) => ({ k, vals, cov: Object.values(vals).reduce((a, b) => a + b, 0) / items.length, n: Object.keys(vals).length }))
-    .filter(f => f.cov >= .3 && f.n >= 2 && f.n <= 18 && !/гаранти|артикул|парт/i.test(f.k)).sort((a, b) => b.cov - a.cov).slice(0, 10);
-  return { brands: Object.entries(brands).sort((a, b) => b[1] - a[1]), specs };
+    .filter(f => f.cov >= .12 && f.n >= 2 && f.n <= 40 && !/гаранти|артикул|парт|код|модель процессора|количество потоков|крышки|максимальная частота|слотов|конфигурация|^объ[её]м памяти$|^объем оперативной памяти$|модель видеокарты/i.test(f.k))
+    .sort((a, b) => (prio(a.k) - prio(b.k)) || (KEYPRI.test(b.k) - KEYPRI.test(a.k)) || (b.cov - a.cov)).slice(0, 14);
+  return { brands: Object.entries(brands).sort((a, b) => b[1] - a[1]), specs, withSpec };
+}
+
+async function groupPage(n) {
+  const { cats } = await getIndex(), l = cats.filter(c => String(c.g) === String(n));
+  if (!l.length) return notfound();
+  const g = l[0].group, total = l.reduce((s, c) => s + c.count, 0);
+  meta(`${g}: каталог товаров`, `${g}: ${l.length} разделов, ${total} товаров с ценами и характеристиками.`);
+  app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / ${esc(g)}</div><h1>${esc(g)}</h1><div class="mut" style="margin-bottom:10px">${l.length} разделов, ${total} ${plural(total, ['товар', 'товара', 'товаров'])}</div><div class="cgrid">${[...l].sort((a, b) => b.count - a.count).map(ctile).join('')}</div>`;
 }
 
 async function category(slug, qs) {
@@ -161,15 +194,16 @@ async function category(slug, qs) {
   meta(`${c.name}: купить, цены и характеристики`, `${c.name}: ${c.count} ${plural(c.count, ['товар', 'товара', 'товаров'])}${c.pmin ? ', цены от ' + money(c.pmin) : ''}. Фильтры по характеристикам, сравнение моделей.`);
   const st = { b: qs.getAll('b'), f: qs.getAll('f'), a: qs.get('a') || '', z: qs.get('z') || '', s: qs.get('s') || 'p', v: qs.get('v') || ls('view', 'list'), pg: +qs.get('page') || 1 };
   const sel = (arr, v) => arr.includes(v) ? ' checked' : '';
-  app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / ${esc(c.group)} / ${esc(c.name)}</div><h1>${esc(c.name)}</h1>
+  app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / <a href="/g/${c.g}">${esc(c.group)}</a> / ${esc(c.name)}</div><h1>${esc(c.name)}</h1>
 <div class="lay"><aside class="box flt" id="flt"><button class="btn line fbtn" id="fclose" style="margin-bottom:8px">Показать товары</button>
 <details open><summary>Цена, р.</summary><div class="rng"><input type="number" id="a" placeholder="от ${lo}" value="${esc(st.a)}"><input type="number" id="z" placeholder="до ${hi}" value="${esc(st.z)}"></div></details>
-${F.brands.length > 1 ? `<details open><summary>Производитель</summary>${F.brands.slice(0, 40).map(([b, n]) => `<label><input type="checkbox" name="b" value="${esc(b)}"${sel(st.b, b)}> ${esc(b)} <span class="mut">${n}</span></label>`).join('')}</details>` : ''}
-${F.specs.map((f, i) => `<details${st.f.some(x => x.startsWith(f.k + '::')) || i < 2 ? ' open' : ''}><summary>${esc(f.k)}</summary>${Object.entries(f.vals).sort((a, b) => b[1] - a[1]).map(([v, n]) => `<label><input type="checkbox" name="f" value="${esc(f.k + '::' + v)}"${sel(st.f, f.k + '::' + v)}> ${esc(v)} <span class="mut">${n}</span></label>`).join('')}</details>`).join('')}
+${F.brands.length > 1 ? fgroup('Производитель', 'b', F.brands, st.b, true, '') : ''}
+${F.specs.map((f, i) => fgroup(f.k, 'f', Object.entries(f.vals).sort((a, b) => b[1] - a[1]), st.f, i < 2 || st.f.some(x => x.startsWith(f.k + '::')), f.k + '::')).join('')}
+${F.withSpec && F.withSpec < items.length ? `<p class="mut" style="font-size:12px">Характеристики указаны у ${F.withSpec} из ${items.length} товаров — фильтры по ним учитывают только их.</p>` : ''}
 <button class="btn line" id="reset" style="margin-top:10px">Сбросить фильтры</button></aside>
 <section><div class="bar"><button class="btn line fbtn" id="fopen">Фильтры</button><b id="cnt"></b><span class="sp1"></span>
-<select id="s"><option value="p">Сначала дешевле</option><option value="d">Сначала дороже</option><option value="n">По названию</option></select>
-<button class="btn line" id="vw">${st.v === 'list' ? 'Плитка' : 'Список'}</button></div><div id="res"></div></section></div>`;
+<select id="s" aria-label="Сортировка"><option value="p">Сначала дешевле</option><option value="d">Сначала дороже</option><option value="n">По названию</option></select>
+<button class="btn line" id="vw">${st.v === 'list' ? 'Плитка' : 'Список'}</button></div><div id="chips" class="chips sel"></div><div id="res"></div></section></div>`;
   $('#s').value = st.s;
   const read = () => ({
     b: [...document.querySelectorAll('input[name=b]:checked')].map(x => x.value), f: [...document.querySelectorAll('input[name=f]:checked')].map(x => x.value),
@@ -189,6 +223,10 @@ ${F.specs.map((f, i) => `<details${st.f.some(x => x.startsWith(f.k + '::')) || i
     const mk = n => { const r = new URLSearchParams(q); if (n > 1) r.set('page', n); const t = r.toString(); return `/c/${slug}` + (t ? '?' + t : ''); };
     history[push ? 'pushState' : 'replaceState']({}, '', mk(page));
     $('#cnt').textContent = `Найдено: ${l.length}`;
+    const ch = [];
+    if (S.a || S.z) ch.push(['p', '', `Цена${S.a ? ' от ' + S.a : ''}${S.z ? ' до ' + S.z : ''}`]);
+    S.b.forEach(x => ch.push(['b', x, x])); S.f.forEach(x => ch.push(['f', x, x.replace('::', ': ')]));
+    $('#chips').innerHTML = ch.length ? ch.map(([t, v, tx]) => `<button type="button" class="chip" data-rm="${t}" data-v="${esc(v)}">${esc(tx)} ✕</button>`).join('') + '<button type="button" class="chip clr" data-rm="all">Сбросить всё</button>' : '';
     $('#res').innerHTML = (l.length ? `<div class="${S.v === 'list' ? 'list' : 'grid'}">${l.slice((page - 1) * PER, page * PER).map(card).join('')}</div>` + pagination(page, pages, mk) : '<div class="box">Ничего не найдено. Измените фильтры.</div>');
   };
   apply(st, false);
@@ -197,6 +235,15 @@ ${F.specs.map((f, i) => `<details${st.f.some(x => x.startsWith(f.k + '::')) || i
   flt.addEventListener('input', e => { if (e.target.type === 'number') { st.pg = 1; apply(read(), false); } });
   $('#s').addEventListener('change', () => { st.pg = 1; apply(read(), false); });
   $('#reset').addEventListener('click', () => nav(`/c/${slug}`));
+  $('#chips').addEventListener('click', e => {
+    const b = e.target.closest('[data-rm]'); if (!b) return;
+    if (b.dataset.rm === 'all') return nav(`/c/${slug}`);
+    if (b.dataset.rm === 'p') { $('#a').value = ''; $('#z').value = ''; }
+    else document.querySelectorAll(`input[name=${b.dataset.rm}]`).forEach(x => { if (x.value === b.dataset.v) x.checked = false; });
+    st.pg = 1; apply(read(), false);
+  });
+  flt.addEventListener('click', e => { const m = e.target.closest('[data-more]'); if (!m) return; const fl = m.previousElementSibling; const cut = fl.classList.toggle('cut'); m.textContent = cut ? `Показать все ${fl.children.length}` : 'Свернуть'; });
+  flt.addEventListener('input', e => { if (!e.target.dataset.fs) return; const q = e.target.value.trim().toLowerCase(), fl = e.target.nextElementSibling; fl.classList.toggle('cut', false); [...fl.children].forEach(l => { l.hidden = !!q && !l.textContent.toLowerCase().includes(q); }); });
   $('#vw').addEventListener('click', () => { st.v = st.v === 'list' ? 'grid' : 'list'; lsSet('view', st.v); $('#vw').textContent = st.v === 'list' ? 'Плитка' : 'Список'; apply(read(), false); });
   $('#fopen').addEventListener('click', () => flt.classList.add('open')); $('#fclose').addEventListener('click', () => { flt.classList.remove('open'); scrollTo(0, 0); });
   $('#res').addEventListener('click', e => { const a = e.target.closest('[data-pg]'); if (a) { e.preventDefault(); st.pg = +a.dataset.pg; apply(read(), true); scrollTo({ top: 0 }); } });
@@ -213,7 +260,7 @@ async function product(cat, id) {
   const near = items.filter(x => x.id !== p.id && x.price != null && p.price != null).sort((a, b) => Math.abs(a.price - p.price) - Math.abs(b.price - p.price)).slice(0, 12);
   const sums = keySpecs(p);
   const { updated } = await getIndex();
-  app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / ${esc(c.group)} / <a href="/c/${cat}">${esc(c.name)}</a></div><h1>${esc(p.name)}</h1>
+  app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / <a href="/g/${c.g}">${esc(c.group)}</a> / <a href="/c/${cat}">${esc(c.name)}</a></div><h1>${esc(p.name)}</h1>
 <div class="prod"><div><img class="big" id="big" src="${esc(ph[0])}" alt="${esc(p.name)}" onerror="this.src='${PH}'">${ph.length > 1 ? `<div class="th">${ph.map((x, i) => `<img src="${esc(x)}" data-big="${esc(x)}" class="${i ? '' : 'on'}" alt="">`).join('')}</div>` : ''}</div>
 <div><div class="box"><div class="mut">Код: ${esc(p.code || p.id)}${p.brand ? ' · ' + esc(p.brand) : ''}${p.warranty ? ' · гарантия ' + esc(p.warranty) : ''}</div>
 <div class="price">${p.price == null ? 'Цена уточняется' : money(p.price)}</div><div class="mut">Цена на ${esc(updated || '')}, уточняйте при заказе</div>
@@ -266,6 +313,7 @@ async function route() {
   $('#mega').hidden = true; $('#sug').hidden = true;
   try {
     if (p === '/') await home();
+    else if (m[1] === 'g' && m[2]) await groupPage(m[2]);
     else if (m[1] === 'c' && m[2]) await category(m[2], qs);
     else if (m[1] === 'p' && m[2] && m[3]) await product(m[2], m[3]);
     else if (p === '/compare') await comparePage();
@@ -287,7 +335,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a[href]'); if (!a || a.target || e.ctrlKey || e.metaKey || e.shiftKey || a.dataset.pg) return;
   const u = new URL(a.href, location.href); if (u.origin !== location.origin) return;
   if (u.hash && u.pathname === location.pathname) return;
-  if (!/^\/(c|p|compare|favorites|search|articles)?(\/|$)/.test(u.pathname) && u.pathname !== '/') return;
+  if (!/^\/(c|g|p|compare|favorites|search|articles)?(\/|$)/.test(u.pathname) && u.pathname !== '/') return;
   e.preventDefault(); nav(u.pathname + u.search + u.hash);
 });
 document.addEventListener('change', e => { const c = e.target.dataset && e.target.dataset.cmp; if (c) { if (!toggleCmp(c, e.target.checked)) e.target.checked = false; } });
