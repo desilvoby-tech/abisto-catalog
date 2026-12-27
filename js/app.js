@@ -64,12 +64,28 @@ const keySpecs = p => { const f = flat(p), top = ['Серия процессор
 const img = p => (p.thumb || (p.photos && p.photos[0]) || PH);
 
 /* ---------- мета, SEO ---------- */
-function meta(title, desc) {
-  document.title = title + (title.includes('Абисто') ? '' : ' — Абисто каталог');
-  let m = document.querySelector('meta[name=description]'); if (!m) { m = document.createElement('meta'); m.name = 'description'; document.head.appendChild(m); }
-  m.content = desc || 'Каталог компьютеров, комплектующих и сетевого оборудования с ценами и характеристиками.';
+function setTag(sel, make, attrs) {
+  let t = document.querySelector(sel); if (!t) { t = document.createElement(make); document.head.appendChild(t); }
+  Object.assign(t, attrs); return t;
+}
+function setProp(prop, content) { let t = document.querySelector(`meta[property="${prop}"]`); if (!t) { t = document.createElement('meta'); t.setAttribute('property', prop); document.head.appendChild(t); } t.content = content; }
+function meta(title, desc, o = {}) {
+  const full = title + (title.includes('Абисто') ? '' : ' — Абисто каталог');
+  desc = desc || 'Каталог компьютеров, комплектующих и сетевого оборудования с ценами и характеристиками.';
+  document.title = full;
+  setTag('meta[name=description]', 'meta', { name: 'description', content: desc });
+  /* canonical: путь без фильтров, пагинация сохраняется */
+  const path = location.pathname.replace(/\/+$/, '') || '/', pg = +new URLSearchParams(location.search).get('page') || 1;
+  const url = location.origin + path + (pg > 1 ? '?page=' + pg : '');
+  setTag('link[rel=canonical]', 'link', { rel: 'canonical' }).href = url;
+  const noidx = o.noindex || /^\/(compare|favorites|search)$/.test(path) || /[?&](b|f|a|z|s|v)=/.test(location.search);
+  setTag('meta[name=robots]', 'meta', { name: 'robots', content: noidx ? 'noindex,follow' : 'index,follow,max-image-preview:large' });
+  setProp('og:type', o.type || 'website'); setProp('og:site_name', 'Абисто каталог'); setProp('og:locale', 'ru_BY');
+  setProp('og:title', full); setProp('og:description', desc); setProp('og:url', url);
+  if (o.image) setProp('og:image', o.image.startsWith('http') ? o.image : location.origin + o.image);
   document.querySelectorAll('script[data-ld]').forEach(s => s.remove());
 }
+function crumbsLd(list) { ld({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: list.map(([n, u], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: location.origin + u })) }); }
 function ld(obj) { const s = document.createElement('script'); s.type = 'application/ld+json'; s.dataset.ld = 1; s.textContent = JSON.stringify(obj); document.head.appendChild(s); }
 
 /* ---------- компоненты ---------- */
@@ -192,6 +208,7 @@ async function category(slug, qs) {
   const prices = items.map(p => p.price).filter(v => v != null), lo = Math.floor(Math.min(...prices, 0) || 0), hi = Math.ceil(Math.max(...prices, 0) || 0);
   const F = items._F || (items._F = facets(items));
   meta(`${c.name}: купить, цены и характеристики`, `${c.name}: ${c.count} ${plural(c.count, ['товар', 'товара', 'товаров'])}${c.pmin ? ', цены от ' + money(c.pmin) : ''}. Фильтры по характеристикам, сравнение моделей.`);
+  crumbsLd([['Каталог', '/'], [c.group, '/g/' + c.g], [c.name, '/c/' + slug]]);
   const st = { b: qs.getAll('b'), f: qs.getAll('f'), a: qs.get('a') || '', z: qs.get('z') || '', s: qs.get('s') || 'p', v: qs.get('v') || ls('view', 'list'), pg: +qs.get('page') || 1 };
   const sel = (arr, v) => arr.includes(v) ? ' checked' : '';
   app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / <a href="/g/${c.g}">${esc(c.group)}</a> / ${esc(c.name)}</div><h1>${esc(c.name)}</h1>
@@ -255,8 +272,9 @@ async function product(cat, id) {
   if (!p) return notfound();
   lsSet('rv', [{ id: p.id, cat, name: p.name, price: p.price, thumb: p.thumb }, ...ls('rv', []).filter(x => !(x.cat === cat && x.id === p.id))].slice(0, 12));
   const k = key(cat, p.id), ph = p.photos && p.photos.length ? p.photos : [img(p)];
-  meta(p.name, `${p.name}: цена ${p.price == null ? 'уточняется' : money(p.price)}, характеристики и фото.${keySpecs(p).length ? ' ' + keySpecs(p).map(([a, b]) => a + ': ' + b).join(', ') + '.' : ''}`);
-  ld({ '@context': 'https://schema.org', '@type': 'Product', name: p.name, image: ph.map(x => location.origin + x), sku: p.code, brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined, offers: p.price == null ? undefined : { '@type': 'Offer', priceCurrency: 'BYN', price: p.price, availability: 'https://schema.org/InStock' } });
+  meta(p.name, `${p.name}: цена ${p.price == null ? 'уточняется' : money(p.price)}, характеристики и фото.${keySpecs(p).length ? ' ' + keySpecs(p).map(([a, b]) => a + ': ' + b).join(', ') + '.' : ''}`, { type: 'product', image: ph[0] });
+  crumbsLd([['Каталог', '/'], [c.group, '/g/' + c.g], [c.name, '/c/' + cat], [p.name, '/p/' + cat + '/' + p.id]]);
+  ld({ '@context': 'https://schema.org', '@type': 'Product', name: p.name, image: ph.map(x => location.origin + x), sku: p.code || String(p.id), url: location.origin + '/p/' + cat + '/' + p.id, description: p.name + (keySpecs(p).length ? ': ' + keySpecs(p).map(([a, b]) => a + ' ' + b).join(', ') : ''), brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined, offers: p.price == null ? undefined : { '@type': 'Offer', url: location.origin + '/p/' + cat + '/' + p.id, seller: { '@type': 'Organization', name: 'abi1' }, priceCurrency: 'BYN', price: p.price, availability: 'https://schema.org/InStock' } });
   const near = items.filter(x => x.id !== p.id && x.price != null && p.price != null).sort((a, b) => Math.abs(a.price - p.price) - Math.abs(b.price - p.price)).slice(0, 12);
   const sums = keySpecs(p);
   const { updated } = await getIndex();
@@ -305,7 +323,7 @@ function article(s) {
   meta(a.t, a.d);
   app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / Советы</div><div class="art"><h1>${esc(a.t)}</h1><ul>${a.b.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p><a class="btn" href="/c/${a.cat}">Смотреть товары</a></p></div>`;
 }
-function notfound() { meta('Страница не найдена', ''); app.innerHTML = '<h1>Страница не найдена</h1><p><a href="/">Вернуться в каталог</a></p>'; }
+function notfound() { meta('Страница не найдена', '', { noindex: true }); app.innerHTML = '<h1>Страница не найдена</h1><p><a href="/">Вернуться в каталог</a></p>'; }
 
 /* ---------- маршрутизация ---------- */
 async function route() {

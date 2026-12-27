@@ -1,3 +1,9 @@
 User-agent: *
 Allow: /
+Disallow: /search
+Disallow: /compare
+Disallow: /favorites
+Disallow: /*?*b=
+Disallow: /*?*f=
+Disallow: /*?*s=
 Sitemap: https://catalog.abisto.by/sitemap.xml
