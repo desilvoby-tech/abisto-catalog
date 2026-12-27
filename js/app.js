@@ -12,7 +12,11 @@ const getCat = s => J('/data/c/' + encodeURIComponent(s) + '.json');
 const getSearch = () => J('/data/search.json').then(r => { if (!r.fixed) { r.forEach(x => { if (x[4] && x[4][0] === '/') x[4] = 'https://www.zeon.by' + x[4]; }); r.fixed = 1; } return r; });
 const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
-let fav = ls('fav', []), cmp = ls('cmp', []);
+let fav = ls('fav', []), cmp = ls('cmp', []), cart = ls('cart', {});
+const TG = 'https://t.me/+375447319103';
+const cartN = () => Object.values(cart).reduce((s, x) => s + x.q, 0);
+const cartSave = () => { lsSet('cart', cart); counters(); };
+function addCart(k, it) { cart[k] = cart[k] ? { ...cart[k], q: cart[k].q + 1 } : { q: 1, ...it }; cartSave(); }
 const key = (c, id) => c + ':' + id;
 const plural = (n, a) => a[n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 1 : 2];
 
@@ -33,7 +37,7 @@ const ARTICLES = {
 
 /* ---------- состояние избранного и сравнения ---------- */
 function counters() {
-  $('#nf').textContent = fav.length || ''; $('#nc').textContent = cmp.length || '';
+  $('#nf').textContent = fav.length || ''; $('#nc').textContent = cmp.length || ''; $('#ncart').textContent = cartN() || '';
   const b = $('#bar');
   if (b) { b.hidden = !cmp.length || location.pathname === '/compare'; b.innerHTML = cmp.length ? `<span>В сравнении: ${cmp.length}</span><a href="/compare">Сравнить</a><a href="#" id="clr">Очистить</a>` : ''; }
 }
@@ -282,7 +286,7 @@ async function product(cat, id) {
 <div><div class="box"><div class="mut">Код: ${esc(p.code || p.id)}${p.brand ? ' · ' + esc(p.brand) : ''}${p.warranty ? ' · гарантия ' + esc(p.warranty) : ''}</div>
 <div class="price">${p.price == null ? 'Цена уточняется' : money(p.price)}</div><div class="mut">Цена на ${esc(updated || '')}, уточняйте при заказе</div>
 <h3 style="margin-top:14px">Предложения магазинов</h3><table><tr><th>Магазин</th><th>Цена</th></tr><tr><td>abi1</td><td><b>${money(p.price)}</b></td></tr></table>
-<div class="bar" style="margin:12px 0 0"><label class="cmpl"><input type="checkbox" data-cmp="${k}"${cmp.includes(k) ? ' checked' : ''}> Сравнить</label><button class="btn line" data-fav="${k}">${fav.includes(k) ? '♥ В избранном' : '♡ В избранное'}</button></div></div>
+<div class="bar" style="margin:12px 0 0"><button class="btn" data-cart="${k}" data-ci="${esc(JSON.stringify({ cat, id: p.id, name: p.name, price: p.price, thumb: p.thumb }))}">В корзину</button><label class="cmpl"><input type="checkbox" data-cmp="${k}"${cmp.includes(k) ? ' checked' : ''}> Сравнить</label><button class="btn line" data-fav="${k}">${fav.includes(k) ? '♥ В избранном' : '♡ В избранное'}</button></div></div>
 ${sums.length ? `<div class="box" style="margin-top:12px"><h3>Кратко</h3><div>${sums.map(([a, b]) => `<div><span class="mut">${esc(a)}:</span> ${esc(b)}</div>`).join('')}</div></div>` : ''}</div></div>
 <h2>Характеристики</h2>${p.spec && p.spec.length ? `<div class="box scroll"><table>${p.spec.map(([g, rows]) => `<tr class="gh"><th colspan="2">${esc(g)}</th></tr>` + rows.map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')).join('')}</table></div>` : '<div class="box mut">Характеристики уточняются.</div>'}
 ${near.length ? `<h2>Похожие товары</h2>${carousel(near, 'sim')}` : ''}`;
@@ -302,6 +306,25 @@ async function comparePage() {
 <tr><th>Цена</th>${l.map(p => `<td><b>${money(p.price)}</b></td>`).join('')}</tr>
 ${keys.map(k => { const d = new Set(l.map(p => flat(p)[k] || '—')).size > 1; return `<tr class="${d ? 'diff' : 'same'}"${only && !d ? ' hidden' : ''}><th>${esc(k)}</th>${l.map(p => `<td>${esc(flat(p)[k] || '—')}</td>`).join('')}</tr>`; }).join('')}</table></div><p class="mut">Жёлтым выделены различия.</p>`;
   $('#od').addEventListener('change', e => { lsSet('onlydiff', e.target.checked); document.querySelectorAll('tr.same').forEach(r => r.hidden = e.target.checked); });
+}
+
+
+function cartPage() {
+  meta('Корзина', 'Заявка на заказ товаров из каталога.');
+  const items = Object.entries(cart), total = items.reduce((s, [, x]) => s + (x.price || 0) * x.q, 0);
+  app.innerHTML = `<h1>Корзина</h1>${items.length ? `<div class="box scroll"><table><tr><th>Товар</th><th>Цена</th><th>Кол-во</th><th>Сумма</th><th></th></tr>${items.map(([k, x]) => `<tr><td><a href="/p/${x.cat}/${x.id}">${esc(x.name)}</a></td><td>${x.price == null ? '—' : money(x.price)}</td><td><button class="btn line" data-q="${k}:-1">−</button> ${x.q} <button class="btn line" data-q="${k}:1">+</button></td><td>${x.price == null ? '—' : money(x.price * x.q)}</td><td><button class="btn line" data-q="${k}:0" aria-label="Убрать">×</button></td></tr>`).join('')}</table></div>
+<p class="price">Итого: ${money(total)}</p><div class="box" style="max-width:480px"><h3>Заявка на заказ</h3><p class="mut">Оформление пока без оплаты на сайте: заявка уходит продавцу в Telegram, он подтвердит наличие и цену.</p>
+<label>Имя<br><input id="co-n" class="inp" autocomplete="name" style="width:100%"></label><br><label>Телефон<br><input id="co-p" class="inp" type="tel" autocomplete="tel" placeholder="+375 ..." style="width:100%"></label><br><label>Комментарий<br><textarea id="co-c" class="inp" rows="2" style="width:100%"></textarea></label>
+<p><button class="btn" id="co-go">Отправить заявку в Telegram</button></p><div class="mut" id="co-msg"></div></div>` : '<div class="box">Корзина пуста. Нажмите «В корзину» на странице товара.</div>'}`;
+}
+function sendOrder() {
+  const n = ($('#co-n').value || '').trim(), p = ($('#co-p').value || '').trim(), c = ($('#co-c').value || '').trim(), msg = $('#co-msg');
+  if (!n || p.replace(/\D/g, '').length < 9) { msg.textContent = 'Укажите имя и телефон.'; return; }
+  const items = Object.values(cart), total = items.reduce((s, x) => s + (x.price || 0) * x.q, 0);
+  const text = ['Заявка с catalog.abisto.by', `Имя: ${n}`, `Телефон: ${p}`, c && `Комментарий: ${c}`, '', ...items.map((x, i) => `${i + 1}. ${x.name} — ${x.q} шт. × ${x.price == null ? 'цена уточняется' : money(x.price)}\n${location.origin}/p/${x.cat}/${x.id}`), '', `Итого: ${money(total)}`].filter(x => x !== false && x !== '' || x === '').join('\n');
+  const done = () => { msg.innerHTML = 'Текст заявки скопирован. В открывшемся Telegram вставьте его в чат и отправьте. Если чат не открылся, <a href="' + TG + '" target="_blank" rel="noopener">откройте его вручную</a>.'; };
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(done, () => { msg.innerHTML = 'Скопируйте текст и отправьте в Telegram:<br><textarea class="inp" rows="8" style="width:100%" readonly>' + esc(text) + '</textarea>'; });
+  window.open(TG, '_blank', 'noopener');
 }
 
 async function favPage() {
@@ -335,6 +358,7 @@ async function route() {
     else if (m[1] === 'p' && m[2] && m[3]) await product(m[2], m[3]);
     else if (p === '/compare') await comparePage();
     else if (p === '/favorites') await favPage();
+    else if (p === '/cart') cartPage();
     else if (p === '/search') await searchPage(qs.get('q') || '');
     else if (m[1] === 'articles' && m[2]) article(m[2]);
     else notfound();
@@ -345,6 +369,9 @@ function nav(u) { history.pushState({}, '', u); route(); scrollTo(0, 0); }
 addEventListener('popstate', route);
 document.addEventListener('click', e => {
   const sc = e.target.closest('[data-sc]'); if (sc) { const [id, d] = sc.dataset.sc.split(':'), t = document.getElementById(id); t.scrollBy({ left: +d * (id === 'hero' ? t.clientWidth : 460) }); return; }
+  const ac = e.target.closest('[data-cart]'); if (ac) { addCart(ac.dataset.cart, JSON.parse(ac.dataset.ci)); ac.textContent = 'Добавлено ✓'; setTimeout(() => ac.textContent = 'В корзину', 1500); return; }
+  const qb = e.target.closest('[data-q]'); if (qb) { const s = qb.dataset.q, i = s.lastIndexOf(':'), k = s.slice(0, i), d = s.slice(i + 1); if (!cart[k]) return; if (+d === 0 || cart[k].q + +d < 1) delete cart[k]; else cart[k].q += +d; cartSave(); cartPage(); return; }
+  if (e.target.id === 'co-go') { sendOrder(); return; }
   const f = e.target.closest('[data-fav]'); if (f && f.tagName === 'BUTTON' && f.classList.contains('fav')) { toggleFav(f.dataset.fav); return; }
   if (e.target.id === 'clr') { e.preventDefault(); cmp = []; lsSet('cmp', cmp); counters(); document.querySelectorAll('[data-cmp]').forEach(x => x.checked = false); if (location.pathname === '/compare') route(); return; }
   if (!e.target.closest('.sbox')) $('#sug').hidden = true;
@@ -352,7 +379,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a[href]'); if (!a || a.target || e.ctrlKey || e.metaKey || e.shiftKey || a.dataset.pg) return;
   const u = new URL(a.href, location.href); if (u.origin !== location.origin) return;
   if (u.hash && u.pathname === location.pathname) return;
-  if (!/^\/(c|g|p|compare|favorites|search|articles)?(\/|$)/.test(u.pathname) && u.pathname !== '/') return;
+  if (!/^\/(c|g|p|compare|favorites|cart|search|articles)?(\/|$)/.test(u.pathname) && u.pathname !== '/') return;
   e.preventDefault(); nav(u.pathname + u.search + u.hash);
 });
 document.addEventListener('change', e => { const c = e.target.dataset && e.target.dataset.cmp; if (c) { if (!toggleCmp(c, e.target.checked)) e.target.checked = false; } });

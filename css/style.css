@@ -86,3 +86,5 @@ footer{background:var(--head);color:#cbd3e6;padding:24px 20px 60px;font-size:14p
 .flt .more{background:none;border:0;color:var(--acc);cursor:pointer;padding:4px 0;font-size:13px}
 .chips.sel{margin-bottom:10px}.chips.sel:empty{display:none}.chip.clr{border-style:dashed;color:var(--mut);cursor:pointer}button.chip{cursor:pointer;font:inherit;font-size:13px}
 @media(max-width:860px){.flt .fbtn{position:sticky;top:0;z-index:2;width:100%}}
+.inp{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);margin:4px 0 10px}
+.price+.box{margin-top:8px}
