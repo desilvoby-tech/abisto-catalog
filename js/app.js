@@ -47,8 +47,25 @@ function toggleCmp(k, on) {
 }
 
 /* ---------- характеристики ---------- */
-const flat = p => p._f || (p._f = derive(Object.fromEntries((p.spec || []).flatMap(g => g[1]))));
+const flat = p => p._f || (p._f = fromName(p, derive(Object.fromEntries((p.spec || []).flatMap(g => g[1])))));
 /* производные характеристики: у zeon.by одни и те же свойства названы по-разному */
+function fromName(p, o) {
+  const n = p.name || '', put = (k, v) => { if (v && !o[k]) o[k] = v; };
+  if (p.cat === 'smartfony' || p.cat === 'planshety') {
+    const m = n.match(/(\d+)\s?GB\s*\/\s*(\d+)\s?(GB|TB)/i), m2 = n.match(/\b(\d+)\s?(GB|TB)\b(?!\s*\/)/i);
+    if (m) { put('Оперативная память', m[1] + ' ГБ'); put('Встроенная память', m[2] + (m[3].toUpperCase() === 'TB' ? ' ТБ' : ' ГБ')); }
+    else if (m2) put('Встроенная память', m2[1] + (m2[2].toUpperCase() === 'TB' ? ' ТБ' : ' ГБ'));
+    const c = n.match(/\(([^()]+)\)\s*$/) || n.match(/\(([а-яё\s-]+)\)/i); if (c && c[1].length < 24) put('Цвет', c[1].toLowerCase());
+    put('Сеть', /\b5G\b/.test(n) ? '5G' : p.cat === 'planshety' ? (/Wi-?Fi/i.test(n) ? 'Wi-Fi' : '') : '');
+  }
+  if (p.cat === 'monitory') put('Тип', /^игровой/i.test(n) ? 'игровой' : /curved|изогнут/i.test(n) ? 'изогнутый' : 'обычный');
+  if (p.cat === 'televizory') {
+    const t = n.match(/^(MiniLED|Mini LED|OLED|QLED|NanoCell|QD-OLED|LED)\b/i); put('Технология', t ? t[1].replace('Mini LED', 'MiniLED') : '');
+    put('Разрешение', /\b8K\b/i.test(n) ? '8K' : /\b4K\b|UHD/i.test(n) ? '4K' : '');
+    put('Smart TV', /smart|google tv|android tv|яндекс|webos|tizen/i.test(n) ? 'да' : '');
+  }
+  return o;
+}
 function derive(o) {
   const ram = o['Объем оперативной памяти'] || o['Объём оперативной памяти'] || o['Объём памяти'] || o['Объем памяти'];
   if (ram && /^\d+(\.\d+)?( ?ГБ)?$/.test(ram.trim())) o['Оперативная память'] = parseFloat(ram) + ' ГБ';
