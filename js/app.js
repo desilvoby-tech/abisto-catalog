@@ -12,7 +12,8 @@ const getCat = s => J('/data/c/' + encodeURIComponent(s) + '.json');
 const getSearch = () => J('/data/search.json').then(r => { if (!r.fixed) { r.forEach(x => { if (x[4] && x[4][0] === '/') x[4] = 'https://www.zeon.by' + x[4]; }); r.fixed = 1; } return r; });
 const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
-let fav = ls('fav', []), cmp = ls('cmp', []);
+let fav = ls('fav', []), cmp = ls('cmp', []), cart = ls('cart', []);
+const TG = 'https://t.me/+375447319103'; /* заявки из корзины уходят в Telegram магазина */
 const key = (c, id) => c + ':' + id;
 const plural = (n, a) => a[n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 1 : 2];
 
@@ -33,10 +34,19 @@ const ARTICLES = {
 
 /* ---------- состояние избранного и сравнения ---------- */
 function counters() {
-  $('#nf').textContent = fav.length || ''; $('#nc').textContent = cmp.length || '';
+  $('#nf').textContent = fav.length || ''; $('#nc').textContent = cmp.length || ''; $('#ncart').textContent = cart.reduce((s, x) => s + x.q, 0) || '';
   const b = $('#bar');
   if (b) { b.hidden = !cmp.length || location.pathname === '/compare'; b.innerHTML = cmp.length ? `<span>В сравнении: ${cmp.length}</span><a href="/compare">Сравнить</a><a href="#" id="clr">Очистить</a>` : ''; }
 }
+/* ---------- корзина ---------- */
+const cartSum = () => cart.reduce((s, x) => s + (x.p == null ? 0 : x.p * x.q), 0);
+function cartAdd(p) {
+  const k = key(p.cat, p.id), it = cart.find(x => x.k === k);
+  if (it) it.q = Math.min(99, it.q + 1); else cart.push({ k, n: p.name, p: p.price, t: p.thumb || (p.photos && p.photos[0]) || '', q: 1 });
+  lsSet('cart', cart); counters();
+}
+function cartSet(k, q) { cart = q < 1 ? cart.filter(x => x.k !== k) : cart.map(x => x.k === k ? { ...x, q: Math.min(99, q) } : x); lsSet('cart', cart); counters(); }
+function toast(t) { let e = $('#toast'); if (!e) { e = document.createElement('div'); e.id = 'toast'; document.body.appendChild(e); } e.textContent = t; e.className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', 1800); }
 function toggleFav(k) { fav = fav.includes(k) ? fav.filter(x => x !== k) : [...fav, k]; lsSet('fav', fav); counters(); document.querySelectorAll(`[data-fav="${k}"]`).forEach(b => b.classList.toggle('on', fav.includes(k))); }
 function toggleCmp(k, on) {
   const c = k.split(':')[0];
@@ -78,7 +88,7 @@ function meta(title, desc, o = {}) {
   const path = location.pathname.replace(/\/+$/, '') || '/', pg = +new URLSearchParams(location.search).get('page') || 1;
   const url = location.origin + path + (pg > 1 ? '?page=' + pg : '');
   setTag('link[rel=canonical]', 'link', { rel: 'canonical' }).href = url;
-  const noidx = o.noindex || /^\/(compare|favorites|search)$/.test(path) || /[?&](b|f|a|z|s|v)=/.test(location.search);
+  const noidx = o.noindex || /^\/(compare|favorites|search|cart)$/.test(path) || /[?&](b|f|a|z|s|v)=/.test(location.search);
   setTag('meta[name=robots]', 'meta', { name: 'robots', content: noidx ? 'noindex,follow' : 'index,follow,max-image-preview:large' });
   setProp('og:type', o.type || 'website'); setProp('og:site_name', 'Абисто каталог'); setProp('og:locale', 'ru_BY');
   setProp('og:title', full); setProp('og:description', desc); setProp('og:url', url);
@@ -96,6 +106,7 @@ const card = p => {
 <a class="t" href="/p/${p.cat}/${p.id}">${esc(p.name)}</a>
 ${sp.length ? `<div class="sp">${sp.map(([a, b]) => esc(a) + ': ' + esc(b)).join(' · ')}</div>` : '<div></div>'}
 <div class="side"><div class="pr">${p.price == null ? '<span class="mut">Цена уточняется</span>' : 'от ' + money(p.price)}</div>
+${p.price == null ? '' : `<button class="btn buy" data-buy="${k}">В корзину</button>`}
 <label class="cmpl"><input type="checkbox" data-cmp="${k}"${cmp.includes(k) ? ' checked' : ''}> Сравнить</label></div></div>`;
 };
 function carousel(items, id) {
@@ -283,6 +294,7 @@ async function product(cat, id) {
 <div><div class="box"><div class="mut">Код: ${esc(p.code || p.id)}${p.brand ? ' · ' + esc(p.brand) : ''}${p.warranty ? ' · гарантия ' + esc(p.warranty) : ''}</div>
 <div class="price">${p.price == null ? 'Цена уточняется' : money(p.price)}</div><div class="mut">Цена на ${esc(updated || '')}, уточняйте при заказе</div>
 <h3 style="margin-top:14px">Предложения магазинов</h3><table><tr><th>Магазин</th><th>Цена</th></tr><tr><td>abi1</td><td><b>${money(p.price)}</b></td></tr></table>
+${p.price == null ? '' : `<button class="btn buy" data-buy="${k}" style="margin-top:12px;width:100%">В корзину</button>`}
 <div class="bar" style="margin:12px 0 0"><label class="cmpl"><input type="checkbox" data-cmp="${k}"${cmp.includes(k) ? ' checked' : ''}> Сравнить</label><button class="btn line" data-fav="${k}">${fav.includes(k) ? '♥ В избранном' : '♡ В избранное'}</button></div></div>
 ${sums.length ? `<div class="box" style="margin-top:12px"><h3>Кратко</h3><div>${sums.map(([a, b]) => `<div><span class="mut">${esc(a)}:</span> ${esc(b)}</div>`).join('')}</div></div>` : ''}</div></div>
 <h2>Характеристики</h2>${p.spec && p.spec.length ? `<div class="box scroll"><table>${p.spec.map(([g, rows]) => `<tr class="gh"><th colspan="2">${esc(g)}</th></tr>` + rows.map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')).join('')}</table></div>` : '<div class="box mut">Характеристики уточняются.</div>'}
@@ -290,6 +302,32 @@ ${near.length ? `<h2>Похожие товары</h2>${carousel(near, 'sim')}` :
   app.querySelectorAll('[data-big]').forEach(t => t.addEventListener('click', () => { $('#big').src = t.dataset.big; app.querySelectorAll('.th img').forEach(x => x.classList.toggle('on', x === t)); }));
   $('#big').addEventListener('click', () => { const lb = document.createElement('div'); lb.className = 'lb'; lb.innerHTML = `<img src="${esc($('#big').src)}" alt="">`; lb.onclick = () => lb.remove(); document.body.appendChild(lb); });
   const fb = app.querySelector('button[data-fav]'); fb.addEventListener('click', () => { toggleFav(k); fb.textContent = fav.includes(k) ? '♥ В избранном' : '♡ В избранное'; });
+}
+
+function cartPage() {
+  meta('Корзина', 'Корзина: товары для заявки в магазин.', { noindex: true });
+  if (!cart.length) { app.innerHTML = '<h1>Корзина</h1><div class="box">Корзина пуста. Нажмите «В корзину» на карточке товара.</div>'; return; }
+  const noPrice = cart.some(x => x.p == null);
+  app.innerHTML = `<h1>Корзина</h1><div class="lay cartlay"><section class="box"><div id="clist">${cart.map(x => {
+    const [c, id] = x.k.split(':');
+    return `<div class="ci2"><a class="im" href="/p/${c}/${id}"><img src="${esc(x.t || PH)}" alt="" onerror="this.src='${PH}'"></a>
+<div><a class="t" href="/p/${c}/${id}">${esc(x.n)}</a><div class="mut">${x.p == null ? 'Цена уточняется' : money(x.p)}</div></div>
+<div class="qty"><button data-q="${x.k}|-1" aria-label="Меньше">−</button><b>${x.q}</b><button data-q="${x.k}|1" aria-label="Больше">+</button></div>
+<div class="sum">${x.p == null ? '—' : money(x.p * x.q)}</div><button class="rm" data-q="${x.k}|0" aria-label="Удалить">✕</button></div>`;
+  }).join('')}</div><p class="tot">Итого: <b>${money(cartSum())}</b>${noPrice ? ' <span class="mut">(без товаров с уточняемой ценой)</span>' : ''}</p></section>
+<aside class="box"><h3>Оформить заявку</h3><p class="mut">Заявка уйдёт менеджеру в Telegram. Оплата и доставка согласуются при подтверждении, цены уточняются.</p>
+<form id="oform"><label>Имя<input name="n" required autocomplete="name"></label><label>Телефон<input name="t" type="tel" required autocomplete="tel" placeholder="+375 ..."></label><label>Комментарий<textarea name="c" rows="3" placeholder="Адрес, удобное время, пожелания"></textarea></label>
+<button class="btn" type="submit" style="width:100%">Отправить заявку в Telegram</button></form>
+<div id="ores" hidden><p>Текст заявки скопирован. Если Telegram не открылся, откройте <a href="${TG}" target="_blank" rel="noopener">чат магазина</a> и вставьте текст.</p><textarea id="otext" rows="8" readonly></textarea></div></aside></div>`;
+  $('#clist').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (!b) return; const [k, d] = b.dataset.q.split('|'), it = cart.find(x => x.k === k); cartSet(k, +d === 0 ? 0 : it.q + +d); cartPage(); });
+  $('#oform').addEventListener('submit', async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    const lines = cart.map((x, i) => `${i + 1}. ${x.n} — ${x.q} шт.${x.p == null ? ', цена уточняется' : ' × ' + money(x.p)}\n   ${location.origin}/p/${x.k.split(':')[0]}/${x.k.split(':')[1]}`);
+    const text = `Заявка с catalog.abisto.by\nИмя: ${f.get('n')}\nТелефон: ${f.get('t')}\n${f.get('c') ? 'Комментарий: ' + f.get('c') + '\n' : ''}\nТовары:\n${lines.join('\n')}\n\nИтого: ${money(cartSum())}`;
+    try { await navigator.clipboard.writeText(text); } catch { }
+    $('#otext').value = text; $('#ores').hidden = false; $('#otext').select();
+    window.open(TG, '_blank', 'noopener');
+  });
 }
 
 async function comparePage() {
@@ -334,6 +372,7 @@ async function route() {
     else if (m[1] === 'g' && m[2]) await groupPage(m[2]);
     else if (m[1] === 'c' && m[2]) await category(m[2], qs);
     else if (m[1] === 'p' && m[2] && m[3]) await product(m[2], m[3]);
+    else if (p === '/cart') cartPage();
     else if (p === '/compare') await comparePage();
     else if (p === '/favorites') await favPage();
     else if (p === '/search') await searchPage(qs.get('q') || '');
@@ -346,6 +385,8 @@ function nav(u) { history.pushState({}, '', u); route(); scrollTo(0, 0); }
 addEventListener('popstate', route);
 document.addEventListener('click', e => {
   const sc = e.target.closest('[data-sc]'); if (sc) { const [id, d] = sc.dataset.sc.split(':'), t = document.getElementById(id); t.scrollBy({ left: +d * (id === 'hero' ? t.clientWidth : 460) }); return; }
+  const by = e.target.closest('[data-buy]');
+  if (by) { const [c, id] = by.dataset.buy.split(':'); getCat(c).then(l => { const p = l.find(x => String(x.id) === id); if (p) { cartAdd(p); toast('Добавлено в корзину'); } }).catch(() => toast('Не удалось добавить')); return; }
   const f = e.target.closest('[data-fav]'); if (f && f.tagName === 'BUTTON' && f.classList.contains('fav')) { toggleFav(f.dataset.fav); return; }
   if (e.target.id === 'clr') { e.preventDefault(); cmp = []; lsSet('cmp', cmp); counters(); document.querySelectorAll('[data-cmp]').forEach(x => x.checked = false); if (location.pathname === '/compare') route(); return; }
   if (!e.target.closest('.sbox')) $('#sug').hidden = true;
@@ -353,7 +394,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a[href]'); if (!a || a.target || e.ctrlKey || e.metaKey || e.shiftKey || a.dataset.pg) return;
   const u = new URL(a.href, location.href); if (u.origin !== location.origin) return;
   if (u.hash && u.pathname === location.pathname) return;
-  if (!/^\/(c|g|p|compare|favorites|search|articles)?(\/|$)/.test(u.pathname) && u.pathname !== '/') return;
+  if (!/^\/(c|g|p|compare|favorites|search|cart|articles)?(\/|$)/.test(u.pathname) && u.pathname !== '/') return;
   e.preventDefault(); nav(u.pathname + u.search + u.hash);
 });
 document.addEventListener('change', e => { const c = e.target.dataset && e.target.dataset.cmp; if (c) { if (!toggleCmp(c, e.target.checked)) e.target.checked = false; } });

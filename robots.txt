@@ -3,6 +3,7 @@ Allow: /
 Disallow: /search
 Disallow: /compare
 Disallow: /favorites
+Disallow: /cart
 Disallow: /*?*b=
 Disallow: /*?*f=
 Disallow: /*?*s=

@@ -19,5 +19,5 @@ for n, part in enumerate(parts, 1):
         o.write(hdr + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'<url><loc>{u}</loc><lastmod>{day}</lastmod></url>\n' for u in part) + '</urlset>\n')
 with open(os.path.join(ROOT, 'sitemap.xml'), 'w', encoding='utf8') as o:
     o.write(hdr + '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'<sitemap><loc>{SITE}/sitemap-{n}.xml</loc><lastmod>{day}</lastmod></sitemap>\n' for n in range(1, len(parts) + 1)) + '</sitemapindex>\n')
-open(os.path.join(ROOT, 'robots.txt'), 'w').write(f'User-agent: *\nAllow: /\nDisallow: /search\nDisallow: /compare\nDisallow: /favorites\nDisallow: /*?*b=\nDisallow: /*?*f=\nDisallow: /*?*s=\nSitemap: {SITE}/sitemap.xml\n')
+open(os.path.join(ROOT, 'robots.txt'), 'w').write(f'User-agent: *\nAllow: /\nDisallow: /search\nDisallow: /compare\nDisallow: /favorites\nDisallow: /cart\nDisallow: /*?*b=\nDisallow: /*?*f=\nDisallow: /*?*s=\nSitemap: {SITE}/sitemap.xml\n')
 print(len(urls), 'urls,', len(parts), 'parts')
