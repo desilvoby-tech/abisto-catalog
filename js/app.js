@@ -357,6 +357,38 @@ function sendOrder() {
   window.open(TG, '_blank', 'noopener');
 }
 
+/* ---------- конфигуратор компьютера и страница «Как заказать» ---------- */
+const CFG = [['processory', 'Процессор'], ['materinskie_platy', 'Материнская плата'], ['operativnaya_pamyat', 'Оперативная память'], ['videokarty', 'Видеокарта'], ['ssd', 'SSD'], ['zhestkie_diski', 'Жёсткий диск'], ['bloki_pitaniya', 'Блок питания'], ['korpusa', 'Корпус'], ['sistemy_ohlazhdeniya', 'Охлаждение']];
+let cfgSel = ls('cfg', {});
+async function configuratorPage() {
+  meta('Конфигуратор компьютера', 'Соберите компьютер из комплектующих каталога: выберите процессор, плату, память, видеокарту и другие части, посмотрите итоговую цену и отправьте заявку.');
+  const lists = await Promise.all(CFG.map(([s]) => getCat(s).catch(() => [])));
+  const rows = CFG.map(([s, n], i) => {
+    const items = lists[i].filter(p => p.price != null);
+    const cur = cfgSel[s];
+    return `<tr><th>${n}</th><td><select data-cfg="${s}" style="max-width:100%"><option value="">— не выбрано —</option>${items.slice(0, 400).map(p => `<option value="${p.id}"${String(cur) === String(p.id) ? ' selected' : ''}>${esc(p.name.slice(0, 90))} — ${money(p.price)}</option>`).join('')}</select></td><td id="cfg-p-${s}"></td></tr>`;
+  }).join('');
+  app.innerHTML = `<h1>Конфигуратор компьютера</h1><p class="mut">Выберите комплектующие из каталога (в списке до 400 самых дешёвых товаров каждой категории; остальные ищите через поиск). Совместимость деталей (сокет, тип памяти, мощность блока питания, размеры) автоматически не проверяется: сверяйте по характеристикам.</p>
+<div class="box scroll"><table>${rows}</table></div><p class="price" id="cfg-total"></p><p><button class="btn" id="cfg-add">Добавить сборку в корзину</button> <button class="btn line" id="cfg-clr">Сбросить</button></p><div class="mut" id="cfg-msg"></div>`;
+  window._cfgLists = Object.fromEntries(CFG.map(([s], i) => [s, lists[i]]));
+  cfgTotal();
+}
+function cfgPicked() {
+  return CFG.map(([s]) => { const p = (window._cfgLists[s] || []).find(x => String(x.id) === String(cfgSel[s])); return p ? [s, p] : null; }).filter(Boolean);
+}
+function cfgTotal() {
+  const picked = cfgPicked(), sum = picked.reduce((t, [, p]) => t + p.price, 0);
+  CFG.forEach(([s]) => { const e = $('#cfg-p-' + s), p = (picked.find(x => x[0] === s) || [])[1]; if (e) e.innerHTML = p ? `<a href="/p/${s}/${p.id}">${money(p.price)}</a>` : ''; });
+  const t = $('#cfg-total'); if (t) t.textContent = picked.length ? `Итого: ${money(sum)} (${picked.length} из ${CFG.length} позиций)` : 'Выберите комплектующие.';
+}
+function infoPage() {
+  meta('Как заказать', 'Как оформить заявку на товар из каталога Абисто, способы связи, оплата и доставка.');
+  app.innerHTML = `<h1>Как заказать</h1><div class="box"><ol><li>Добавьте товары в корзину на странице товара или соберите компьютер в <a href="/configurator">конфигураторе</a>.</li><li>В корзине укажите имя и телефон. Заявка скопируется и откроет чат в Telegram: вставьте текст и отправьте.</li><li>Продавец подтвердит наличие, итоговую цену, способ оплаты и доставки.</li></ol></div>
+<h2>Оплата и доставка</h2><div class="box">Условия оплаты и доставки согласует продавец при подтверждении заявки. Цены в каталоге справочные, указаны на дату обновления данных и могут отличаться.</div>
+<h2>Контакты</h2><div class="box"><a href="${TG}" target="_blank" rel="noopener">Telegram: +375 44 731-91-03</a></div>
+<h2>О каталоге</h2><div class="box">Абисто каталог собирает цены, характеристики и фото товаров по категориям, позволяет сравнивать товары, отмечать избранное, смотреть историю цен и отправлять заявки. Фото принадлежат их правообладателям.</div>`;
+}
+
 async function favPage() {
   meta('Избранное', 'Избранные товары.');
   const l = (await Promise.all(fav.map(async k => { const [c, id] = k.split(':'); const it = await getCat(c).catch(() => []); return it.find(x => String(x.id) === id); }))).filter(Boolean);
@@ -389,6 +421,8 @@ async function route() {
     else if (p === '/compare') await comparePage();
     else if (p === '/favorites') await favPage();
     else if (p === '/cart') cartPage();
+    else if (p === '/configurator') await configuratorPage();
+    else if (p === '/info') infoPage();
     else if (p === '/search') await searchPage(qs.get('q') || '');
     else if (m[1] === 'articles' && m[2]) article(m[2]);
     else notfound();
@@ -402,6 +436,8 @@ document.addEventListener('click', e => {
   const ac = e.target.closest('[data-cart]'); if (ac) { addCart(ac.dataset.cart, JSON.parse(ac.dataset.ci)); ac.textContent = 'Добавлено ✓'; setTimeout(() => ac.textContent = 'В корзину', 1500); return; }
   const qb = e.target.closest('[data-q]'); if (qb) { const s = qb.dataset.q, i = s.lastIndexOf(':'), k = s.slice(0, i), d = s.slice(i + 1); if (!cart[k]) return; if (+d === 0 || cart[k].q + +d < 1) delete cart[k]; else cart[k].q += +d; cartSave(); cartPage(); return; }
   if (e.target.id === 'co-go') { sendOrder(); return; }
+  if (e.target.id === 'cfg-clr') { cfgSel = {}; lsSet('cfg', cfgSel); configuratorPage(); return; }
+  if (e.target.id === 'cfg-add') { const pk = cfgPicked(); if (!pk.length) { $('#cfg-msg').textContent = 'Сначала выберите комплектующие.'; return; } pk.forEach(([s, p]) => addCart(key(s, p.id), { cat: s, id: p.id, name: p.name, price: p.price, thumb: p.thumb })); $('#cfg-msg').innerHTML = 'Добавлено в корзину. <a href="/cart">Перейти в корзину</a>'; return; }
   const f = e.target.closest('[data-fav]'); if (f && f.tagName === 'BUTTON' && f.classList.contains('fav')) { toggleFav(f.dataset.fav); return; }
   if (e.target.id === 'clr') { e.preventDefault(); cmp = []; lsSet('cmp', cmp); counters(); document.querySelectorAll('[data-cmp]').forEach(x => x.checked = false); if (location.pathname === '/compare') route(); return; }
   if (!e.target.closest('.sbox')) $('#sug').hidden = true;
@@ -409,7 +445,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a[href]'); if (!a || a.target || e.ctrlKey || e.metaKey || e.shiftKey || a.dataset.pg) return;
   const u = new URL(a.href, location.href); if (u.origin !== location.origin) return;
   if (u.hash && u.pathname === location.pathname) return;
-  if (!/^\/(c|g|p|compare|favorites|cart|search|articles)?(\/|$)/.test(u.pathname) && u.pathname !== '/') return;
+  if (!/^\/(c|g|p|compare|favorites|cart|configurator|info|search|articles)?(\/|$)/.test(u.pathname) && u.pathname !== '/') return;
   e.preventDefault(); nav(u.pathname + u.search + u.hash);
 });
 document.addEventListener('change', e => { const c = e.target.dataset && e.target.dataset.cmp; if (c) { if (!toggleCmp(c, e.target.checked)) e.target.checked = false; } });
@@ -419,3 +455,4 @@ $('#q').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.val
 $('#theme').addEventListener('click', () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; lsSet('theme', t); });
 document.documentElement.dataset.theme = ls('theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 buildMega().catch(() => { }); route();
+document.addEventListener('change', e => { const s = e.target.dataset && e.target.dataset.cfg; if (s) { cfgSel[s] = e.target.value || undefined; lsSet('cfg', cfgSel); cfgTotal(); } });
