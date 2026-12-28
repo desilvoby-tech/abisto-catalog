@@ -44,6 +44,19 @@ def main(srcs):
     cats, search, urls, purls = [], [], [SITE + "/"], []
     cdir = os.path.join(DATA, "c")
     os.makedirs(cdir, exist_ok=True)
+    # история цен: сравниваем с предыдущей сборкой, пишем только изменения (data/h/<категория>.json)
+    try:
+        prev_date = json.load(open(os.path.join(DATA, "index.json"), encoding="utf8")).get("updated") or today
+    except Exception:
+        prev_date = today
+    old = {}
+    for f in os.listdir(cdir):
+        try:
+            old[f[:-5]] = {str(p["id"]): p.get("price") for p in json.load(open(os.path.join(cdir, f), encoding="utf8"))}
+        except Exception:
+            pass
+    hdir = os.path.join(DATA, "h")
+    os.makedirs(hdir, exist_ok=True)
     for f in os.listdir(cdir):
         os.remove(os.path.join(cdir, f))
     for slug, c in sorted(((k, v) for k, v in raw.items() if isinstance(v, dict)), key=lambda kv: (kv[1].get("gk", 9), kv[1]["name"])):
@@ -66,6 +79,21 @@ def main(srcs):
         if not out:
             continue
         dump(os.path.join(cdir, slug + ".json"), out)
+        po = old.get(slug)
+        if po and prev_date != today:
+            hp = os.path.join(hdir, slug + ".json")
+            try:
+                hist = json.load(open(hp, encoding="utf8"))
+            except Exception:
+                hist = {}
+            for p in out:
+                o, n = po.get(str(p["id"])), p["price"]
+                if o is not None and n is not None and o != n:
+                    h = hist.setdefault(str(p["id"]), [[prev_date, o]])
+                    if h[-1][0] != today:
+                        h.append([today, n])
+            if hist:
+                dump(hp, hist)
         prices = [p["price"] for p in out if p["price"]]
         cats.append({"slug": slug, "name": c["name"], "group": c["group"], "count": len(out),
                      "pmin": min(prices) if prices else None})
