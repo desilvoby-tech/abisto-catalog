@@ -5,7 +5,7 @@
   python3 scraper/build.py data/raw   (все *.json из папки, позднее перекрывает раннее)
   python3 scraper/build.py файл.json [файл2.json ...]
 
-Результат: data/index.json, data/search.json, data/c/<категория>.json, sitemap.xml, robots.txt.
+Результат: data/index.json, data/search.json, data/c/<категория>.json, robots.txt.
 Цены: обычные, без клубной карты. Фото ведут на zeon.by (с их водяным знаком).
 """
 import json, os, sys
@@ -15,6 +15,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 ZEON = "https://www.zeon.by"
 SITE = "https://catalog.abisto.by"
+
+
+# у поставщика два раздела с одинаковым названием «Аксессуары»
+RENAME = {'aksessuary': 'Аксессуары для рыбалки', 'krasota_i_sport__aksessuary': 'Аксессуары для велосипедов'}
 
 
 def dump(path, obj):
@@ -41,7 +45,7 @@ def load(srcs):
 def main(srcs):
     raw = load(srcs)
     today = date.today().isoformat()
-    cats, search, urls, purls = [], [], [SITE + "/"], []
+    cats, search = [], []
     cdir = os.path.join(DATA, "c")
     os.makedirs(cdir, exist_ok=True)
     # история цен: сравниваем с предыдущей сборкой, пишем только изменения (data/h/<категория>.json)
@@ -95,20 +99,14 @@ def main(srcs):
             if hist:
                 dump(hp, hist)
         prices = [p["price"] for p in out if p["price"]]
-        cats.append({"slug": slug, "name": c["name"], "group": c["group"], "count": len(out),
+        cats.append({"slug": slug, "name": RENAME.get(slug, c["name"]), "group": c["group"], "count": len(out),
                      "pmin": min(prices) if prices else None})
-        urls.append(f"{SITE}/c/{slug}")
         for p in out:
             t = p["thumb"][len(ZEON):] if p["thumb"].startswith(ZEON) else p["thumb"]
             search.append([p["id"], slug, p["name"], p["price"], t])
-            purls.append(f"{SITE}/p/{slug}/{p['id']}")
     dump(os.path.join(DATA, "index.json"), {"updated": today, "cats": cats})
     dump(os.path.join(DATA, "search.json"), search)
-    with open(os.path.join(ROOT, "sitemap.xml"), "w", encoding="utf8") as f:
-        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
-        for u in (urls + purls)[:50000]:
-            f.write(f"<url><loc>{u}</loc><lastmod>{today}</lastmod></url>\n")
-        f.write("</urlset>\n")
+    # sitemap.xml и готовые страницы пишет scraper/prerender.py — запускайте его после этого скрипта
     with open(os.path.join(ROOT, "robots.txt"), "w", encoding="utf8") as f:
         f.write(f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n")
     print("категорий:", len(cats), "товаров:", len(search))

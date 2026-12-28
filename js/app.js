@@ -110,6 +110,8 @@ function meta(title, desc) {
   let m = document.querySelector('meta[name=description]'); if (!m) { m = document.createElement('meta'); m.name = 'description'; document.head.appendChild(m); }
   m.content = desc || 'Каталог компьютеров, комплектующих и сетевого оборудования с ценами и характеристиками.';
   document.querySelectorAll('script[data-ld]').forEach(s => s.remove());
+  let k = document.querySelector('link[rel=canonical]'); if (!k) { k = document.createElement('link'); k.rel = 'canonical'; document.head.appendChild(k); }
+  const cp = location.pathname; k.href = location.origin + (/^\/(c|g|articles)\//.test(cp) ? cp.replace(/\/*$/, '/') : cp);
 }
 function ld(obj) { const s = document.createElement('script'); s.type = 'application/ld+json'; s.dataset.ld = 1; s.textContent = JSON.stringify(obj); document.head.appendChild(s); }
 
@@ -135,13 +137,13 @@ function pagination(page, pages, mk) {
 }
 
 /* ---------- шапка: каталог, поиск ---------- */
-const ctile = c => `<a class="ct" href="/c/${c.slug}"><span class="ci"><img src="${esc(c.img || PH)}" alt="" loading="lazy" onerror="this.src='${PH}'"></span><b>${esc(c.name)}</b><span class="mut">${c.count} ${plural(c.count, ['товар', 'товара', 'товаров'])}</span></a>`;
+const ctile = c => `<a class="ct" href="/c/${c.slug}/"><span class="ci"><img src="${esc(c.img || PH)}" alt="" loading="lazy" onerror="this.src='${PH}'"></span><b>${esc(c.name)}</b><span class="mut">${c.count} ${plural(c.count, ['товар', 'товара', 'товаров'])}</span></a>`;
 async function buildMega() {
   const { cats } = await getIndex();
   const groups = {};
   cats.forEach(c => (groups[c.group] ||= []).push(c));
-  $('#mega').innerHTML = `<div class="mi">${Object.entries(groups).map(([g, l]) => `<div><h3><a href="/g/${l[0].g}">${esc(g)}</a></h3><ul>${l.map(c => `<li><a href="/c/${c.slug}">${esc(c.name)}</a> <span>${c.count}</span></li>`).join('')}</ul></div>`).join('')}</div>`;
-  $('#foot-cats').innerHTML = cats.slice(0, 8).map(c => `<a href="/c/${c.slug}">${esc(c.name)}</a>`).join('<br>');
+  $('#mega').innerHTML = `<div class="mi">${Object.entries(groups).map(([g, l]) => `<div><h3><a href="/g/${l[0].g}/">${esc(g)}</a></h3><ul>${l.map(c => `<li><a href="/c/${c.slug}/">${esc(c.name)}</a> <span>${c.count}</span></li>`).join('')}</ul></div>`).join('')}</div>`;
+  $('#foot-cats').innerHTML = cats.slice(0, 8).map(c => `<a href="/c/${c.slug}/">${esc(c.name)}</a>`).join('<br>');
 }
 let sT;
 async function suggest(q) {
@@ -151,7 +153,7 @@ async function suggest(q) {
   const words = q.split(/\s+/);
   const cm = cats.filter(c => c.name.toLowerCase().includes(q)).slice(0, 4);
   const pm = all.filter(r => words.every(w => r[2].toLowerCase().includes(w))).slice(0, 6);
-  box.innerHTML = (cm.length ? '<div class="h">Разделы</div>' + cm.map(c => `<a href="/c/${c.slug}"><span class="t">${esc(c.name)}</span><span class="mut">${c.count}</span></a>`).join('') : '') +
+  box.innerHTML = (cm.length ? '<div class="h">Разделы</div>' + cm.map(c => `<a href="/c/${c.slug}/"><span class="t">${esc(c.name)}</span><span class="mut">${c.count}</span></a>`).join('') : '') +
     (pm.length ? '<div class="h">Товары</div>' + pm.map(r => `<a href="/p/${r[1]}/${r[0]}"><img src="${esc(r[4] || PH)}" alt=""><span class="t">${esc(r[2])}</span><b>${r[3] == null ? '' : money(r[3])}</b></a>`).join('') + `<a href="/search?q=${encodeURIComponent(q)}"><span class="t">Все результаты</span></a>` : '') || '<div class="h">Ничего не найдено</div>';
   box.hidden = false;
 }
@@ -166,17 +168,17 @@ async function home() {
   const groups = {}; cats.forEach(c => (groups[c.group] ||= []).push(c));
   const slides = [
     { c: 's1', t: 'Каталог техники и товаров для дома', s: `${total} ${plural(total, ['товар', 'товара', 'товаров'])} с ценами и характеристиками в одном месте`, h: '#catalog', l: 'Открыть каталог' },
-    lap && { c: 's2', t: 'Ноутбуки', s: `Выбирайте по процессору, памяти и экрану${lap.pmin ? ', цены от ' + money(lap.pmin) : ''}`, h: '/c/noutbuki', l: 'Смотреть ноутбуки' },
-    net && { c: 's3', t: 'Сетевое оборудование', s: 'Роутеры, коммутаторы, точки доступа и адаптеры', h: '/c/besprovodnye_marshrutizatory', l: 'К сетевому оборудованию' },
-    { c: 's4', t: 'Как выбрать', s: 'Короткие советы по выбору ноутбука, роутера и монитора', h: '/articles/kak-vybrat-noutbuk', l: 'Читать советы' }
+    lap && { c: 's2', t: 'Ноутбуки', s: `Выбирайте по процессору, памяти и экрану${lap.pmin ? ', цены от ' + money(lap.pmin) : ''}`, h: '/c/noutbuki/', l: 'Смотреть ноутбуки' },
+    net && { c: 's3', t: 'Сетевое оборудование', s: 'Роутеры, коммутаторы, точки доступа и адаптеры', h: '/c/besprovodnye_marshrutizatory/', l: 'К сетевому оборудованию' },
+    { c: 's4', t: 'Как выбрать', s: 'Короткие советы по выбору ноутбука, роутера и монитора', h: '/articles/kak-vybrat-noutbuk/', l: 'Читать советы' }
   ].filter(Boolean);
   const popular = [...cats].sort((a, b) => b.count - a.count).slice(0, 10);
-  app.innerHTML = `<div class="sl"><button class="arr l" data-sc="hero:-1" aria-label="Назад">‹</button><div class="track" id="hero">${slides.map(s => `<div class="slide ${s.c}"><b>${esc(s.t)}</b><span>${esc(s.s)}</span><a class="btn" href="${s.h}">${esc(s.l)}</a></div>`).join('')}</div><button class="arr r" data-sc="hero:1" aria-label="Вперёд">›</button></div>
+  app.innerHTML = `<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0">Абисто каталог: цены и характеристики</h1><div class="sl"><button class="arr l" data-sc="hero:-1" aria-label="Назад">‹</button><div class="track" id="hero">${slides.map(s => `<div class="slide ${s.c}"><b>${esc(s.t)}</b><span>${esc(s.s)}</span><a class="btn" href="${s.h}">${esc(s.l)}</a></div>`).join('')}</div><button class="arr r" data-sc="hero:1" aria-label="Вперёд">›</button></div>
 <div class="dots" id="dots">${slides.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>
 <h2>Популярные разделы</h2><div class="cgrid">${popular.map(ctile).join('')}</div>
 <div id="rails"><div class="skel"></div></div>
-<h2 id="catalog">Каталог</h2><div class="tiles">${Object.entries(groups).map(([g, l]) => `<div class="tile"><a class="gh" href="/g/${l[0].g}"><span class="gi">${l.filter(c => c.img).slice(0, 4).map(c => `<img src="${esc(c.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`).join('')}</span><b>${esc(g)}</b></a>${l.slice(0, 6).map(c => `<a href="/c/${c.slug}" style="display:block;font-size:14px">${esc(c.name)}</a>`).join('')}<a href="/g/${l[0].g}" class="mut" style="display:block;font-size:13px;margin-top:4px">Все ${l.length} →</a></div>`).join('')}</div>
-<h2>Советы по выбору</h2><div class="tiles">${Object.entries(ARTICLES).map(([s, a]) => `<a class="tile" href="/articles/${s}"><b>${esc(a.t)}</b><span class="mut">${esc(a.d)}</span></a>`).join('')}</div>
+<h2 id="catalog">Каталог</h2><div class="tiles">${Object.entries(groups).map(([g, l]) => `<div class="tile"><a class="gh" href="/g/${l[0].g}/"><span class="gi">${l.filter(c => c.img).slice(0, 4).map(c => `<img src="${esc(c.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`).join('')}</span><b>${esc(g)}</b></a>${l.slice(0, 6).map(c => `<a href="/c/${c.slug}/" style="display:block;font-size:14px">${esc(c.name)}</a>`).join('')}<a href="/g/${l[0].g}/" class="mut" style="display:block;font-size:13px;margin-top:4px">Все ${l.length} →</a></div>`).join('')}</div>
+<h2>Советы по выбору</h2><div class="tiles">${Object.entries(ARTICLES).map(([s, a]) => `<a class="tile" href="/articles/${s}/"><b>${esc(a.t)}</b><span class="mut">${esc(a.d)}</span></a>`).join('')}</div>
 <p class="mut">Цены указаны на ${esc(updated || '')}, уточняйте при заказе.</p>`;
   autoplay('hero', 'dots');
   const rails = [['smartfony', 'Смартфоны'], ['noutbuki', 'Ноутбуки'], ['televizory', 'Телевизоры'], ['holodilniki', 'Холодильники'], ['monitory', 'Мониторы'], ['besprovodnye_marshrutizatory', 'Маршрутизаторы']].filter(([s]) => has(s)).slice(0, 4);
@@ -185,7 +187,7 @@ async function home() {
   $('#rails').innerHTML = (rv.length ? `<h2>Недавно просмотренные</h2>${carousel(rv, 'rv')}` : '') + rails.map(([s, n], i) => {
     const l = lists[i].filter(r => r.price != null && r.thumb);
     const pick = l.length > 12 ? Array.from({ length: 12 }, (_, k) => l[Math.floor(k * l.length / 12)]) : l;
-    return pick.length ? `<h2>${n} <a class="mut" href="/c/${s}" style="font-size:14px">все ${has(s).count} →</a></h2>${carousel(pick.map(r => ({ id: r.id, cat: r.cat, name: r.name, price: r.price, thumb: r.thumb })), 'r' + i)}` : '';
+    return pick.length ? `<h2>${n} <a class="mut" href="/c/${s}/" style="font-size:14px">все ${has(s).count} →</a></h2>${carousel(pick.map(r => ({ id: r.id, cat: r.cat, name: r.name, price: r.price, thumb: r.thumb })), 'r' + i)}` : '';
   }).join('');
 }
 
@@ -232,10 +234,10 @@ async function category(slug, qs) {
   if (!c || !items) return notfound();
   const prices = items.map(p => p.price).filter(v => v != null), lo = Math.floor(Math.min(...prices, 0) || 0), hi = Math.ceil(Math.max(...prices, 0) || 0);
   const F = items._F || (items._F = facets(items));
-  meta(`${c.name}: купить, цены и характеристики`, `${c.name}: ${c.count} ${plural(c.count, ['товар', 'товара', 'товаров'])}${c.pmin ? ', цены от ' + money(c.pmin) : ''}. Фильтры по характеристикам, сравнение моделей.`);
+  meta(`${c.name}: купить, цены и характеристики`, `${c.name}: ${c.count} ${plural(c.count, ['товар', 'товара', 'товаров'])}${c.pmin ? ', цены от ' + money(c.pmin) : '.'} Фильтры по характеристикам, сравнение моделей.`);
   const st = { b: qs.getAll('b'), f: qs.getAll('f'), a: qs.get('a') || '', z: qs.get('z') || '', s: qs.get('s') || 'p', v: qs.get('v') || ls('view', 'list'), pg: +qs.get('page') || 1 };
   const sel = (arr, v) => arr.includes(v) ? ' checked' : '';
-  app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / <a href="/g/${c.g}">${esc(c.group)}</a> / ${esc(c.name)}</div><h1>${esc(c.name)}</h1>
+  app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / <a href="/g/${c.g}/">${esc(c.group)}</a> / ${esc(c.name)}</div><h1>${esc(c.name)}</h1>
 <div class="lay"><aside class="box flt" id="flt"><button class="btn line fbtn" id="fclose" style="margin-bottom:8px">Показать товары</button>
 <details open><summary>Цена, р.</summary><div class="rng"><input type="number" id="a" placeholder="от ${lo}" value="${esc(st.a)}"><input type="number" id="z" placeholder="до ${hi}" value="${esc(st.z)}"></div></details>
 ${F.brands.length > 1 ? fgroup('Производитель', 'b', F.brands, st.b, true, '') : ''}
@@ -261,7 +263,7 @@ ${F.withSpec && F.withSpec < items.length ? `<p class="mut" style="font-size:12p
     const pages = Math.max(1, Math.ceil(l.length / PER)), page = Math.min(S.pg, pages);
     const q = new URLSearchParams(); S.b.forEach(x => q.append('b', x)); S.f.forEach(x => q.append('f', x));
     if (S.a) q.set('a', S.a); if (S.z) q.set('z', S.z); if (S.s !== 'p') q.set('s', S.s);
-    const mk = n => { const r = new URLSearchParams(q); if (n > 1) r.set('page', n); const t = r.toString(); return `/c/${slug}` + (t ? '?' + t : ''); };
+    const mk = n => { const r = new URLSearchParams(q); if (n > 1) r.set('page', n); const t = r.toString(); return `/c/${slug}/` + (t ? '?' + t : ''); };
     history[push ? 'pushState' : 'replaceState']({}, '', mk(page));
     $('#cnt').textContent = `Найдено: ${l.length}`;
     const ch = [];
@@ -275,10 +277,10 @@ ${F.withSpec && F.withSpec < items.length ? `<p class="mut" style="font-size:12p
   flt.addEventListener('change', () => { st.pg = 1; apply(read(), false); });
   flt.addEventListener('input', e => { if (e.target.type === 'number') { st.pg = 1; apply(read(), false); } });
   $('#s').addEventListener('change', () => { st.pg = 1; apply(read(), false); });
-  $('#reset').addEventListener('click', () => nav(`/c/${slug}`));
+  $('#reset').addEventListener('click', () => nav(`/c/${slug}/`));
   $('#chips').addEventListener('click', e => {
     const b = e.target.closest('[data-rm]'); if (!b) return;
-    if (b.dataset.rm === 'all') return nav(`/c/${slug}`);
+    if (b.dataset.rm === 'all') return nav(`/c/${slug}/`);
     if (b.dataset.rm === 'p') { $('#a').value = ''; $('#z').value = ''; }
     else document.querySelectorAll(`input[name=${b.dataset.rm}]`).forEach(x => { if (x.value === b.dataset.v) x.checked = false; });
     st.pg = 1; apply(read(), false);
@@ -309,7 +311,7 @@ async function product(cat, id) {
   const { updated } = await getIndex();
   const hist = await fetch(`/data/h/${cat}.json`).then(r => r.ok ? r.json() : {}).catch(() => ({}));
   const hp = hist[String(p.id)] || [];
-  app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / <a href="/g/${c.g}">${esc(c.group)}</a> / <a href="/c/${cat}">${esc(c.name)}</a></div><h1>${esc(p.name)}</h1>
+  app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / <a href="/g/${c.g}/">${esc(c.group)}</a> / <a href="/c/${cat}/">${esc(c.name)}</a></div><h1>${esc(p.name)}</h1>
 <div class="prod"><div><img class="big" id="big" src="${esc(ph[0])}" alt="${esc(p.name)}" onerror="this.src='${PH}'">${ph.length > 1 ? `<div class="th">${ph.map((x, i) => `<img src="${esc(x)}" data-big="${esc(x)}" class="${i ? '' : 'on'}" alt="">`).join('')}</div>` : ''}</div>
 <div><div class="box"><div class="mut">Код: ${esc(p.code || p.id)}${p.brand ? ' · ' + esc(p.brand) : ''}${p.warranty ? ' · гарантия ' + esc(p.warranty) : ''}</div>
 <div class="price">${p.price == null ? 'Цена уточняется' : money(p.price)}</div><div class="mut">Цена на ${esc(updated || '')}, уточняйте при заказе</div>
@@ -371,7 +373,7 @@ async function searchPage(q) {
 function article(s) {
   const a = ARTICLES[s]; if (!a) return notfound();
   meta(a.t, a.d);
-  app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / Советы</div><div class="art"><h1>${esc(a.t)}</h1><ul>${a.b.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p><a class="btn" href="/c/${a.cat}">Смотреть товары</a></p></div>`;
+  app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / Советы</div><div class="art"><h1>${esc(a.t)}</h1><ul>${a.b.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p><a class="btn" href="/c/${a.cat}/">Смотреть товары</a></p></div>`;
 }
 function notfound() { meta('Страница не найдена', ''); app.innerHTML = '<h1>Страница не найдена</h1><p><a href="/">Вернуться в каталог</a></p>'; }
 

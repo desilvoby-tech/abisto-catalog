@@ -1,29 +1,86 @@
 #!/usr/bin/env python3
-"""Статические страницы c/<slug>/index.html: HTTP 200, свои title/description/canonical и список товаров для роботов.
-Запуск после build.py: python3 scraper/prerender.py"""
-import json, html, os, re
+"""Готовые страницы для поисковиков (HTTP 200): главная, разделы /c/, группы /g/, советы /articles/, а также sitemap.xml и 404.html.
+Запуск после build.py: python3 scraper/prerender.py (повторный запуск безопасен; нужен node — читает советы из js/app.js).
+Шаблон — index.html: меняйте шапку и подвал в нём, содержимое <main> скрипт пишет сам, а js/app.js заменяет его живой страницей.
+В sitemap.xml только адреса, которые отвечают 200. Товаров /p/… там нет: отдельных страниц у них нет, сервер отдаёт 404."""
+import collections, html, json, os, re, shutil, subprocess
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-base = open(f'{R}/index.html', encoding='utf8').read()
-e = html.escape
-def page(path, title, desc, h1, body=''):
-    s = base
-    s = re.sub(r'<title>.*?</title>', f'<title>{e(title)}</title>', s, count=1)
-    s = re.sub(r'<meta name="description" content=".*?">', f'<meta name="description" content="{e(desc, True)}">', s, count=1)
-    s = s.replace('</head>', f'<link rel="canonical" href="https://catalog.abisto.by{path}">\n<meta property="og:title" content="{e(title, True)}"><meta property="og:type" content="website"></head>', count=1)
-    s = s.replace('<main class="wrap" id="app"><div class="skel"></div></main>', f'<main class="wrap" id="app"><h1>{e(h1)}</h1><noscript>{body}</noscript><div class="skel"></div></main>', count=1)
-    d = f'{R}{path}'; os.makedirs(d, exist_ok=True)
-    open(f'{d}/index.html', 'w', encoding='utf8').write(s)
-idx = json.load(open(f'{R}/data/index.json', encoding='utf8'))
-n = 0
-for c in idx['cats']:
-    try: items = json.load(open(f'{R}/data/c/{c["slug"]}.json', encoding='utf8'))[:30]
-    except Exception: items = []
-    lis = ''.join(f'<li><a href="/p/{c["slug"]}/{e(str(p["id"]))}">{e(p["name"])}</a>{" — " + str(p["price"]) + " р." if p.get("price") is not None else ""}</li>' for p in items)
-    pm = f', от {c["pmin"]} р.' if c.get('pmin') else ''
-    page(f'/c/{c["slug"]}/', f'{c["name"]} — цены и характеристики | Абисто каталог',
-         f'{c["name"]}: {c["count"]} товаров{pm}. Характеристики, фото, сравнение цен.', c['name'], f'<ul>{lis}</ul>')
-    n += 1
-page('/cart/', 'Корзина — Абисто каталог', 'Заявка на заказ товаров из каталога.', 'Корзина')
-page('/compare/', 'Сравнение товаров — Абисто каталог', 'Сравнение характеристик товаров.', 'Сравнение')
-page('/favorites/', 'Избранное — Абисто каталог', 'Избранные товары.', 'Избранное')
-print('prerendered', n, 'categories')
+SITE = 'https://catalog.abisto.by'
+e = lambda s: html.escape(str(s), True)
+rd = lambda p: open(f'{R}/{p}', encoding='utf8').read()
+money = lambda v: f'{v:.2f}'.replace('.', ',') + ' р.'
+def plural(n, a='товар товара товаров'):
+    a = a.split()
+    return f'{n} ' + a[0 if n % 10 == 1 and n % 100 != 11 else 1 if 2 <= n % 10 <= 4 and not 10 <= n % 100 < 20 else 2]
+
+base = rd('index.html')
+base = re.sub(r'<main class="wrap" id="app">.*?</main>', '<main class="wrap" id="app"><div class="skel"></div></main>', base, count=1, flags=re.S)
+base = re.sub(r'\s*<!--seo-->.*?<!--/seo-->', '', base, flags=re.S)
+base = re.sub(r'<title>.*?</title>', '<title>Абисто каталог — цены и характеристики</title>', base, count=1)
+assert base.count('<div class="skel"></div></main>') == 1 and '</head>' in base
+with open(f'{R}/404.html', 'w', encoding='utf8') as f: f.write(base)
+urls = []
+
+def page(path, title, desc, body, crumbs=(), index=True):
+    s = re.sub(r'<title>.*?</title>', lambda _: f'<title>{e(title)}</title>', base, count=1)
+    s = re.sub(r'<meta name="description" content=".*?">', lambda _: f'<meta name="description" content="{e(desc)}">', s, count=1)
+    ld = ''
+    if crumbs:
+        ld = '<script type="application/ld+json" data-ld="1">' + json.dumps({'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': [
+            {'@type': 'ListItem', 'position': i, 'name': n, 'item': SITE + u} for i, (n, u) in enumerate(crumbs, 1)]}, ensure_ascii=False).replace('</', '<\\/') + '</script>'
+    seo = (f'\n<!--seo--><link rel="canonical" href="{SITE}{path}"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}">'
+           f'<meta property="og:url" content="{SITE}{path}"><meta property="og:type" content="website">' + ('' if index else '<meta name="robots" content="noindex,follow">') + ld + '<!--/seo-->')
+    s = s.replace('</head>', seo + '\n</head>', 1)
+    nav = '<div class="crumbs">' + ' / '.join(f'<a href="{u}">{e(n)}</a>' for n, u in crumbs[:-1]) + f' / {e(crumbs[-1][0])}</div>' if crumbs else ''
+    s = s.replace('<div class="skel"></div></main>', nav + body + '</main>', 1)
+    os.makedirs(R + path, exist_ok=True)
+    with open(f'{R}{path}index.html', 'w', encoding='utf8') as f: f.write(s)
+    if index: urls.append(path)
+
+idx = json.loads(rd('data/index.json'))
+cats, day = idx['cats'], idx['updated']
+arts = json.loads(subprocess.run(['node', '-e', r'''const s=require("fs").readFileSync(process.argv[1],"utf8"),m=s.match(/const ARTICLES = (\{[\s\S]*?\n\});/);console.log(JSON.stringify(eval("("+m[1]+")")))''',
+                                  f'{R}/js/app.js'], capture_output=True, text=True, check=True).stdout)
+groups = collections.OrderedDict()
+for c in cats: groups.setdefault(c['g'], []).append(c)
+dup = {n for n, k in collections.Counter(c['name'] for c in cats).items() if k > 1}
+li = lambda c: f'<li><a href="/c/{c["slug"]}/">{e(c["name"])}</a> <span class="mut">{plural(c["count"])}</span></li>'
+
+total = sum(c['count'] for c in cats)
+page('/', 'Абисто каталог — цены и характеристики', f'Каталог: {plural(total)} с ценами и характеристиками. Электроника, компьютеры, бытовая техника и товары для дома.',
+     f'<h1>Абисто каталог</h1><p>{plural(total)} в {len(cats)} разделах: цены, фото и характеристики.</p>'
+     + ''.join(f'<h2><a href="/g/{g}/">{e(l[0]["group"])}</a></h2><ul>{"".join(map(li, l))}</ul>' for g, l in groups.items())
+     + '<h2>Советы по выбору</h2><ul>' + ''.join(f'<li><a href="/articles/{s}/">{e(a["t"])}</a></li>' for s, a in arts.items()) + '</ul>')
+for g, l in groups.items():
+    n, k = l[0]['group'], sum(c['count'] for c in l)
+    page(f'/g/{g}/', f'{n}: каталог товаров — Абисто каталог', f'{n}: {plural(len(l), "раздел раздела разделов")}, {plural(k)} с ценами и характеристиками.',
+         f'<h1>{e(n)}</h1><p>{plural(len(l), "раздел раздела разделов")}, {plural(k)}.</p><ul>{"".join(map(li, sorted(l, key=lambda c: -c["count"])))}</ul>', [('Каталог', '/'), (n, f'/g/{g}/')])
+for c in cats:
+    items = json.loads(rd(f'data/c/{c["slug"]}.json'))
+    pr = [p['price'] for p in items if p.get('price') is not None]
+    brands = [b for b in collections.Counter(p.get('brand') for p in items if p.get('brand') and p['brand'] != 'Другие').most_common(8)]
+    n = c['name']
+    full = f'{n} ({brands[0][0]}{", " + brands[1][0] if len(brands) > 1 else ""})' if n in dup and brands else n
+    text = f'В разделе «{n}» {plural(len(items))}' + (f' ценой от {money(min(pr))} до {money(max(pr))}' if len(set(pr)) > 1 else f', цена {money(pr[0])}' if pr else '')
+    text += '' if text.endswith('.') else '.'
+    if len(brands) > 1: text += ' Чаще всего встречаются: ' + ', '.join(f'{b} ({k})' for b, k in brands) + '.'
+    near = [x for x in groups[c['g']] if x is not c]
+    i = groups[c['g']].index(c); near = (near[i:] + near[:i])[:12]
+    rows = ''.join(f'<li>{e(p["name"])}{" — " + money(p["price"]) if p.get("price") is not None else ""}</li>' for p in items[:40])
+    page(f'/c/{c["slug"]}/', f'{full}: купить, цены и характеристики — Абисто каталог',
+         f'{full}: {plural(len(items))}{", цены от " + money(min(pr)) if pr else "."} Фильтры по характеристикам, сравнение моделей.',
+         f'<h1>{e(n)}</h1><p>{e(text)}</p><ul>{rows}</ul>' + (f'<h2>Ещё в разделе «{e(c["group"])}»</h2><ul>{"".join(map(li, near))}</ul>' if near else ''),
+         [('Каталог', '/'), (c['group'], f'/g/{c["g"]}/'), (n, f'/c/{c["slug"]}/')])
+for s, a in arts.items():
+    page(f'/articles/{s}/', f'{a["t"]} — Абисто каталог', a['d'], f'<div class="art"><h1>{e(a["t"])}</h1><ul>{"".join(f"<li>{e(x)}</li>" for x in a["b"])}</ul><p><a class="btn" href="/c/{a["cat"]}/">Смотреть товары</a></p></div>',
+         [('Каталог', '/'), (a['t'], f'/articles/{s}/')])
+page('/cart/', 'Корзина — Абисто каталог', 'Заявка на заказ товаров из каталога.', '<h1>Корзина</h1>', index=False)
+page('/compare/', 'Сравнение товаров — Абисто каталог', 'Сравнение характеристик товаров.', '<h1>Сравнение</h1>', index=False)
+page('/favorites/', 'Избранное — Абисто каталог', 'Избранные товары.', '<h1>Избранное</h1>', index=False)
+
+live = {c['slug'] for c in cats}                       # разделы, которых больше нет в данных
+for d in os.listdir(f'{R}/c'):
+    if d not in live and os.path.isfile(f'{R}/c/{d}/index.html'): shutil.rmtree(f'{R}/c/{d}'); print('удалён раздел', d)
+with open(f'{R}/sitemap.xml', 'w', encoding='utf8') as f:
+    f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'<url><loc>{SITE}{u}</loc><lastmod>{day}</lastmod></url>\n' for u in urls) + '</urlset>\n')
+print('страниц:', len(urls), 'разделов:', len(cats), 'групп:', len(groups), 'советов:', len(arts))
