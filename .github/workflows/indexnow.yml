@@ -1,0 +1,44 @@
+# v1. Ключ — файл 917d59fc2d88dfc3b5e468093ec16ff2.txt в корне, не удалять
+# Сообщает Яндексу адреса страниц, у которых в sitemap сменилась дата. При ручном запуске или правке этого файла — все адреса.
+# Фильтра paths нет намеренно: при тысячах изменённых файлов GitHub его не проверяет.
+name: indexnow
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          filter: blob:none
+          sparse-checkout: "sitemap*.xml"
+          sparse-checkout-cone-mode: false
+      - env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, re, subprocess, sys, time, urllib.error, urllib.request
+          KEY, HOST = "917d59fc2d88dfc3b5e468093ec16ff2", "catalog.abisto.by"
+          git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True).stdout
+          rows = lambda t: set(re.findall(r"<loc>([^<]+)</loc><lastmod>([^<]+)", t))
+          every = os.environ["EVENT"] == "workflow_dispatch" or "indexnow.yml" in git("diff", "--name-only", "HEAD~1", "HEAD", "--", ".github")
+          urls = []
+          for f in sorted(glob.glob("sitemap.xml")):
+              urls += [u for u, _ in sorted(rows(open(f, encoding="utf-8").read()) - (set() if every else rows(git("show", "HEAD~1:" + f))))]
+          print(len(urls), flush=True)
+          if not urls: sys.exit()
+          time.sleep(240)                                # сайт публикуется несколько минут
+          for api in ("https://yandex.com/indexnow",):
+              for i in range(0, len(urls), 9000):
+                  body = json.dumps({"host": HOST, "key": KEY, "keyLocation": f"https://{HOST}/{KEY}.txt", "urlList": urls[i:i + 9000]}).encode()
+                  try:
+                      r = urllib.request.urlopen(urllib.request.Request(api, body, {"Content-Type": "application/json; charset=utf-8"}), timeout=60)
+                      print(api, r.status)
+                  except urllib.error.HTTPError as e:
+                      print(api, e.code, e.read()[:300])
+          PY

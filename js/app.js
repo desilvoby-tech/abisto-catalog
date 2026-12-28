@@ -111,7 +111,7 @@ function meta(title, desc) {
   m.content = desc || 'Каталог компьютеров, комплектующих и сетевого оборудования с ценами и характеристиками.';
   document.querySelectorAll('script[data-ld]').forEach(s => s.remove());
   let k = document.querySelector('link[rel=canonical]'); if (!k) { k = document.createElement('link'); k.rel = 'canonical'; document.head.appendChild(k); }
-  const cp = location.pathname; k.href = location.origin + (/^\/(c|g|articles)\//.test(cp) ? cp.replace(/\/*$/, '/') : cp);
+  const cp = location.pathname; k.href = location.origin + (/^\/(c|g|articles|p)\//.test(cp) ? cp.replace(/\/*$/, '/') : cp);
 }
 function ld(obj) { const s = document.createElement('script'); s.type = 'application/ld+json'; s.dataset.ld = 1; s.textContent = JSON.stringify(obj); document.head.appendChild(s); }
 
@@ -119,8 +119,8 @@ function ld(obj) { const s = document.createElement('script'); s.type = 'applica
 const card = p => {
   const k = key(p.cat, p.id), sp = p.spec ? keySpecs(p) : [];
   return `<div class="pc"><button class="fav${fav.includes(k) ? ' on' : ''}" data-fav="${k}" aria-label="В избранное">♥</button>
-<a class="im" href="/p/${p.cat}/${p.id}"><img loading="lazy" src="${esc(img(p))}" alt="${esc(p.name)}" onerror="this.src='${PH}'"></a>
-<a class="t" href="/p/${p.cat}/${p.id}">${esc(p.name)}</a>
+<a class="im" href="/p/${p.cat}/${p.id}/"><img loading="lazy" src="${esc(img(p))}" alt="${esc(p.name)}" onerror="this.src='${PH}'"></a>
+<a class="t" href="/p/${p.cat}/${p.id}/">${esc(p.name)}</a>
 ${sp.length ? `<div class="sp">${sp.map(([a, b]) => esc(a) + ': ' + esc(b)).join(' · ')}</div>` : '<div></div>'}
 <div class="side"><div class="pr">${p.price == null ? '<span class="mut">Цена уточняется</span>' : 'от ' + money(p.price)}</div>
 <label class="cmpl"><input type="checkbox" data-cmp="${k}"${cmp.includes(k) ? ' checked' : ''}> Сравнить</label></div></div>`;
@@ -154,7 +154,7 @@ async function suggest(q) {
   const cm = cats.filter(c => c.name.toLowerCase().includes(q)).slice(0, 4);
   const pm = all.filter(r => words.every(w => r[2].toLowerCase().includes(w))).slice(0, 6);
   box.innerHTML = (cm.length ? '<div class="h">Разделы</div>' + cm.map(c => `<a href="/c/${c.slug}/"><span class="t">${esc(c.name)}</span><span class="mut">${c.count}</span></a>`).join('') : '') +
-    (pm.length ? '<div class="h">Товары</div>' + pm.map(r => `<a href="/p/${r[1]}/${r[0]}"><img src="${esc(r[4] || PH)}" alt=""><span class="t">${esc(r[2])}</span><b>${r[3] == null ? '' : money(r[3])}</b></a>`).join('') + `<a href="/search?q=${encodeURIComponent(q)}"><span class="t">Все результаты</span></a>` : '') || '<div class="h">Ничего не найдено</div>';
+    (pm.length ? '<div class="h">Товары</div>' + pm.map(r => `<a href="/p/${r[1]}/${r[0]}/"><img src="${esc(r[4] || PH)}" alt=""><span class="t">${esc(r[2])}</span><b>${r[3] == null ? '' : money(r[3])}</b></a>`).join('') + `<a href="/search?q=${encodeURIComponent(q)}"><span class="t">Все результаты</span></a>` : '') || '<div class="h">Ничего не найдено</div>';
   box.hidden = false;
 }
 
@@ -298,27 +298,35 @@ function priceHist(h) {
   const X = i => 6 + i * (W - 12) / (h.length - 1), Y = v => hi === lo ? H / 2 : H - 8 - (v - lo) * (H - 16) / (hi - lo);
   return `<h3 style="margin-top:14px">История цены</h3><svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:300px" role="img" aria-label="График цены"><polyline fill="none" stroke="currentColor" stroke-width="2" points="${h.map((x, i) => X(i) + ',' + Y(x[1])).join(' ')}"/>${h.map((x, i) => `<circle cx="${X(i)}" cy="${Y(x[1])}" r="3" fill="currentColor"/>`).join('')}</svg><div class="mut">${h.slice(-4).map(x => esc(x[0]) + ': ' + money(x[1])).join(' → ')}</div>`;
 }
+/* готовая страница товара (scraper/prerender.py): описание, статья, заголовок и разметка берутся из неё */
+const grab = d => { const a = d.getElementById('about'); return a && { k: a.dataset.k, html: a.outerHTML, title: d.title, desc: (d.querySelector('meta[name=description]') || {}).content, ld: [...d.querySelectorAll('script[data-ld]')].map(x => x.textContent) }; };
+const BOOT = grab(document);
+const ownPage = async k => BOOT && BOOT.k === k ? BOOT : fetch(`/p/${k.replace(':', '/')}/`).then(r => r.ok ? r.text() : '').then(t => t ? grab(new DOMParser().parseFromString(t, 'text/html')) : null).catch(() => null);
 async function product(cat, id) {
   const [{ cats }, items] = await Promise.all([getIndex(), getCat(cat).catch(() => null)]);
   const c = cats.find(x => x.slug === cat), p = items && items.find(x => String(x.id) === String(id));
   if (!p) return notfound();
   lsSet('rv', [{ id: p.id, cat, name: p.name, price: p.price, thumb: p.thumb }, ...ls('rv', []).filter(x => !(x.cat === cat && x.id === p.id))].slice(0, 12));
   const k = key(cat, p.id), ph = p.photos && p.photos.length ? p.photos : [img(p)];
+  const own = c.p ? await ownPage(k) : null;
+  if (own) { meta(own.title, own.desc); document.title = own.title; own.ld.forEach(t => ld(JSON.parse(t))); } else {
   meta(p.name, `${p.name}: цена ${p.price == null ? 'уточняется' : money(p.price)}, характеристики и фото.${keySpecs(p).length ? ' ' + keySpecs(p).map(([a, b]) => a + ': ' + b).join(', ') + '.' : ''}`);
-  ld({ '@context': 'https://schema.org', '@type': 'Product', name: p.name, image: ph.map(x => location.origin + x), sku: p.code, brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined, offers: p.price == null ? undefined : { '@type': 'Offer', priceCurrency: 'BYN', price: p.price, availability: 'https://schema.org/InStock' } });
+  ld({ '@context': 'https://schema.org', '@type': 'Product', name: p.name, image: ph.map(x => new URL(x, location.origin).href), sku: p.code, brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined, offers: p.price == null ? undefined : { '@type': 'Offer', priceCurrency: 'BYN', price: p.price, availability: 'https://schema.org/InStock' } });
+  }
   const near = items.filter(x => x.id !== p.id && x.price != null && p.price != null).sort((a, b) => Math.abs(a.price - p.price) - Math.abs(b.price - p.price)).slice(0, 12);
   const sums = keySpecs(p);
   const { updated } = await getIndex();
   const hist = await fetch(`/data/h/${cat}.json`).then(r => r.ok ? r.json() : {}).catch(() => ({}));
   const hp = hist[String(p.id)] || [];
   app.innerHTML = `<div class="crumbs"><a href="/">Каталог</a> / <a href="/g/${c.g}/">${esc(c.group)}</a> / <a href="/c/${cat}/">${esc(c.name)}</a></div><h1>${esc(p.name)}</h1>
-<div class="prod"><div><img class="big" id="big" src="${esc(ph[0])}" alt="${esc(p.name)}" onerror="this.src='${PH}'">${ph.length > 1 ? `<div class="th">${ph.map((x, i) => `<img src="${esc(x)}" data-big="${esc(x)}" class="${i ? '' : 'on'}" alt="">`).join('')}</div>` : ''}</div>
+<div class="prod"><div><img class="big" id="big" src="${esc(ph[0])}" alt="${esc(p.name)}, фото 1" onerror="this.src='${PH}'">${ph.length > 1 ? `<div class="th">${ph.map((x, i) => `<img src="${esc(x)}" data-big="${esc(x)}" class="${i ? '' : 'on'}" alt="${esc(p.name)}, фото ${i + 1}">`).join('')}</div>` : ''}</div>
 <div><div class="box"><div class="mut">Код: ${esc(p.code || p.id)}${p.brand ? ' · ' + esc(p.brand) : ''}${p.warranty ? ' · гарантия ' + esc(p.warranty) : ''}</div>
 <div class="price">${p.price == null ? 'Цена уточняется' : money(p.price)}</div><div class="mut">Цена на ${esc(updated || '')}, уточняйте при заказе</div>
 ${priceHist(hp)}<h3 style="margin-top:14px">Предложения магазинов</h3><table><tr><th>Магазин</th><th>Цена</th></tr><tr><td>abi1</td><td><b>${money(p.price)}</b></td></tr></table>
 <div class="bar" style="margin:12px 0 0"><button class="btn" data-cart="${k}" data-ci="${esc(JSON.stringify({ cat, id: p.id, name: p.name, price: p.price, thumb: p.thumb }))}">В корзину</button><label class="cmpl"><input type="checkbox" data-cmp="${k}"${cmp.includes(k) ? ' checked' : ''}> Сравнить</label><button class="btn line" data-fav="${k}">${fav.includes(k) ? '♥ В избранном' : '♡ В избранное'}</button></div></div>
 ${sums.length ? `<div class="box" style="margin-top:12px"><h3>Кратко</h3><div>${sums.map(([a, b]) => `<div><span class="mut">${esc(a)}:</span> ${esc(b)}</div>`).join('')}</div></div>` : ''}</div></div>
 <h2>Характеристики</h2>${p.spec && p.spec.length ? `<div class="box scroll"><table>${p.spec.map(([g, rows]) => `<tr class="gh"><th colspan="2">${esc(g)}</th></tr>` + rows.map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')).join('')}</table></div>` : '<div class="box mut">Характеристики уточняются.</div>'}
+${own ? own.html : ''}
 ${near.length ? `<h2>Похожие товары</h2>${carousel(near, 'sim')}` : ''}`;
   app.querySelectorAll('[data-big]').forEach(t => t.addEventListener('click', () => { $('#big').src = t.dataset.big; app.querySelectorAll('.th img').forEach(x => x.classList.toggle('on', x === t)); }));
   $('#big').addEventListener('click', () => { const lb = document.createElement('div'); lb.className = 'lb'; lb.innerHTML = `<img src="${esc($('#big').src)}" alt="">`; lb.onclick = () => lb.remove(); document.body.appendChild(lb); });
@@ -332,7 +340,7 @@ async function comparePage() {
   const keys = [...new Set(l.flatMap(p => Object.keys(flat(p))))];
   const only = ls('onlydiff', false);
   app.innerHTML = `<h1>Сравнение</h1><div class="bar"><label class="cmpl"><input type="checkbox" id="od"${only ? ' checked' : ''}> Только различия</label></div>
-<div class="box scroll"><table><tr><th></th>${l.map(p => `<td><a href="/p/${p.cat}/${p.id}"><b>${esc(p.name)}</b></a><br><img src="${esc(img(p))}" alt="" style="width:90px;height:90px;object-fit:contain;background:#fff"></td>`).join('')}</tr>
+<div class="box scroll"><table><tr><th></th>${l.map(p => `<td><a href="/p/${p.cat}/${p.id}/"><b>${esc(p.name)}</b></a><br><img src="${esc(img(p))}" alt="" style="width:90px;height:90px;object-fit:contain;background:#fff"></td>`).join('')}</tr>
 <tr><th>Цена</th>${l.map(p => `<td><b>${money(p.price)}</b></td>`).join('')}</tr>
 ${keys.map(k => { const d = new Set(l.map(p => flat(p)[k] || '—')).size > 1; return `<tr class="${d ? 'diff' : 'same'}"${only && !d ? ' hidden' : ''}><th>${esc(k)}</th>${l.map(p => `<td>${esc(flat(p)[k] || '—')}</td>`).join('')}</tr>`; }).join('')}</table></div><p class="mut">Жёлтым выделены различия.</p>`;
   $('#od').addEventListener('change', e => { lsSet('onlydiff', e.target.checked); document.querySelectorAll('tr.same').forEach(r => r.hidden = e.target.checked); });
@@ -342,7 +350,7 @@ ${keys.map(k => { const d = new Set(l.map(p => flat(p)[k] || '—')).size > 1; r
 function cartPage() {
   meta('Корзина', 'Заявка на заказ товаров из каталога.');
   const items = Object.entries(cart), total = items.reduce((s, [, x]) => s + (x.price || 0) * x.q, 0);
-  app.innerHTML = `<h1>Корзина</h1>${items.length ? `<div class="box scroll"><table><tr><th>Товар</th><th>Цена</th><th>Кол-во</th><th>Сумма</th><th></th></tr>${items.map(([k, x]) => `<tr><td><a href="/p/${x.cat}/${x.id}">${esc(x.name)}</a></td><td>${x.price == null ? '—' : money(x.price)}</td><td><button class="btn line" data-q="${k}:-1">−</button> ${x.q} <button class="btn line" data-q="${k}:1">+</button></td><td>${x.price == null ? '—' : money(x.price * x.q)}</td><td><button class="btn line" data-q="${k}:0" aria-label="Убрать">×</button></td></tr>`).join('')}</table></div>
+  app.innerHTML = `<h1>Корзина</h1>${items.length ? `<div class="box scroll"><table><tr><th>Товар</th><th>Цена</th><th>Кол-во</th><th>Сумма</th><th></th></tr>${items.map(([k, x]) => `<tr><td><a href="/p/${x.cat}/${x.id}/">${esc(x.name)}</a></td><td>${x.price == null ? '—' : money(x.price)}</td><td><button class="btn line" data-q="${k}:-1">−</button> ${x.q} <button class="btn line" data-q="${k}:1">+</button></td><td>${x.price == null ? '—' : money(x.price * x.q)}</td><td><button class="btn line" data-q="${k}:0" aria-label="Убрать">×</button></td></tr>`).join('')}</table></div>
 <p class="price">Итого: ${money(total)}</p><div class="box" style="max-width:480px"><h3>Заявка на заказ</h3><p class="mut">Оформление пока без оплаты на сайте: заявка уходит продавцу в Telegram, он подтвердит наличие и цену.</p>
 <label>Имя<br><input id="co-n" class="inp" autocomplete="name" style="width:100%"></label><br><label>Телефон<br><input id="co-p" class="inp" type="tel" autocomplete="tel" placeholder="+375 ..." style="width:100%"></label><br><label>Комментарий<br><textarea id="co-c" class="inp" rows="2" style="width:100%"></textarea></label>
 <p><button class="btn" id="co-go">Отправить заявку в Telegram</button></p><div class="mut" id="co-msg"></div></div>` : '<div class="box">Корзина пуста. Нажмите «В корзину» на странице товара.</div>'}`;
@@ -351,7 +359,7 @@ function sendOrder() {
   const n = ($('#co-n').value || '').trim(), p = ($('#co-p').value || '').trim(), c = ($('#co-c').value || '').trim(), msg = $('#co-msg');
   if (!n || p.replace(/\D/g, '').length < 9) { msg.textContent = 'Укажите имя и телефон.'; return; }
   const items = Object.values(cart), total = items.reduce((s, x) => s + (x.price || 0) * x.q, 0);
-  const text = ['Заявка с catalog.abisto.by', `Имя: ${n}`, `Телефон: ${p}`, c && `Комментарий: ${c}`, '', ...items.map((x, i) => `${i + 1}. ${x.name} — ${x.q} шт. × ${x.price == null ? 'цена уточняется' : money(x.price)}\n${location.origin}/p/${x.cat}/${x.id}`), '', `Итого: ${money(total)}`].filter(x => x !== false && x !== '' || x === '').join('\n');
+  const text = ['Заявка с catalog.abisto.by', `Имя: ${n}`, `Телефон: ${p}`, c && `Комментарий: ${c}`, '', ...items.map((x, i) => `${i + 1}. ${x.name} — ${x.q} шт. × ${x.price == null ? 'цена уточняется' : money(x.price)}\n${location.origin}/p/${x.cat}/${x.id}/`), '', `Итого: ${money(total)}`].filter(x => x !== false && x !== '' || x === '').join('\n');
   const done = () => { msg.innerHTML = 'Текст заявки скопирован. В открывшемся Telegram вставьте его в чат и отправьте. Если чат не открылся, <a href="' + TG + '" target="_blank" rel="noopener">откройте его вручную</a>.'; };
   (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(done, () => { msg.innerHTML = 'Скопируйте текст и отправьте в Telegram:<br><textarea class="inp" rows="8" style="width:100%" readonly>' + esc(text) + '</textarea>'; });
   window.open(TG, '_blank', 'noopener');
@@ -378,7 +386,7 @@ function cfgPicked() {
 }
 function cfgTotal() {
   const picked = cfgPicked(), sum = picked.reduce((t, [, p]) => t + p.price, 0);
-  CFG.forEach(([s]) => { const e = $('#cfg-p-' + s), p = (picked.find(x => x[0] === s) || [])[1]; if (e) e.innerHTML = p ? `<a href="/p/${s}/${p.id}">${money(p.price)}</a>` : ''; });
+  CFG.forEach(([s]) => { const e = $('#cfg-p-' + s), p = (picked.find(x => x[0] === s) || [])[1]; if (e) e.innerHTML = p ? `<a href="/p/${s}/${p.id}/">${money(p.price)}</a>` : ''; });
   const t = $('#cfg-total'); if (t) t.textContent = picked.length ? `Итого: ${money(sum)} (${picked.length} из ${CFG.length} позиций)` : 'Выберите комплектующие.';
 }
 function infoPage() {
